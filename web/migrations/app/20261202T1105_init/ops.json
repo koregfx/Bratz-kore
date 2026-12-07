@@ -1,0 +1,1257 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.profiles",
+    "label": "Create table \"profiles\"",
+    "summary": "Creates table \"profiles\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "profiles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"profiles\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"profiles\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"profiles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"profiles\"",
+        "sql": "CREATE TABLE \"public\".\"profiles\" (\n  \"card_size\" int4 DEFAULT 235 NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"default_backdrop\" text DEFAULT 'white' NOT NULL,\n  \"default_sort\" text DEFAULT 'title-asc' NOT NULL,\n  \"default_view\" text DEFAULT 'grid' NOT NULL,\n  \"display_name\" text DEFAULT '' NOT NULL,\n  \"favorite_brand\" text DEFAULT 'all' NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"theme_accent\" text DEFAULT 'bratz' NOT NULL,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"profiles\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"profiles\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"profiles\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.user_custom_dolls",
+    "label": "Create table \"user_custom_dolls\"",
+    "summary": "Creates table \"user_custom_dolls\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "user_custom_dolls"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"user_custom_dolls\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"user_custom_dolls\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"user_custom_dolls\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"user_custom_dolls\"",
+        "sql": "CREATE TABLE \"public\".\"user_custom_dolls\" (\n  \"brand\" text,\n  \"character\" text DEFAULT 'Otros' NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"line\" text DEFAULT 'Mi Colección' NOT NULL,\n  \"title\" text NOT NULL,\n  \"type\" text DEFAULT 'Mi Muñeca' NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  PRIMARY KEY (\"user_id\", \"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"user_custom_dolls\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"user_custom_dolls\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"user_custom_dolls\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.user_doll_states",
+    "label": "Create table \"user_doll_states\"",
+    "summary": "Creates table \"user_doll_states\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "user_doll_states"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"user_doll_states\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"user_doll_states\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"user_doll_states\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"user_doll_states\"",
+        "sql": "CREATE TABLE \"public\".\"user_doll_states\" (\n  \"custom_cover_photo_id\" text,\n  \"doll_id\" text NOT NULL,\n  \"fav\" bool DEFAULT false NOT NULL,\n  \"note\" text DEFAULT '' NOT NULL,\n  \"owned\" bool DEFAULT false NOT NULL,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  \"wish\" bool DEFAULT false NOT NULL,\n  PRIMARY KEY (\"user_id\", \"doll_id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"user_doll_states\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"user_doll_states\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"user_doll_states\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.user_goals",
+    "label": "Create table \"user_goals\"",
+    "summary": "Creates table \"user_goals\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "user_goals"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"user_goals\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"user_goals\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"user_goals\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"user_goals\"",
+        "sql": "CREATE TABLE \"public\".\"user_goals\" (\n  \"brand\" text,\n  \"characters\" jsonb NOT NULL,\n  \"doll_ids\" jsonb NOT NULL,\n  \"id\" text NOT NULL,\n  \"is_active\" bool DEFAULT false NOT NULL,\n  \"lines\" jsonb NOT NULL,\n  \"name\" text NOT NULL,\n  \"sort_order\" int4 DEFAULT 0 NOT NULL,\n  \"type\" text DEFAULT 'all' NOT NULL,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  PRIMARY KEY (\"user_id\", \"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"user_goals\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"user_goals\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"user_goals\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.user_photos",
+    "label": "Create table \"user_photos\"",
+    "summary": "Creates table \"user_photos\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "user_photos"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"user_photos\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"user_photos\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"user_photos\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"user_photos\"",
+        "sql": "CREATE TABLE \"public\".\"user_photos\" (\n  \"caption\" text DEFAULT '' NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"doll_id\" text NOT NULL,\n  \"height\" int4 DEFAULT 0 NOT NULL,\n  \"id\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"storage_path\" text NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  \"width\" int4 DEFAULT 0 NOT NULL,\n  PRIMARY KEY (\"user_id\", \"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"user_photos\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"user_photos\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"user_photos\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.user_custom_dolls.idx_user_custom_dolls_user_6c952402",
+    "label": "Create index \"idx_user_custom_dolls_user_6c952402\" on \"user_custom_dolls\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "idx_user_custom_dolls_user_6c952402",
+        "table": "user_custom_dolls"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"idx_user_custom_dolls_user_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"idx_user_custom_dolls_user_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"idx_user_custom_dolls_user_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"idx_user_custom_dolls_user_6c952402\"",
+        "sql": "CREATE INDEX \"idx_user_custom_dolls_user_6c952402\" ON \"public\".\"user_custom_dolls\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"idx_user_custom_dolls_user_6c952402\" exists on \"user_custom_dolls\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"idx_user_custom_dolls_user_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"user_custom_dolls\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.user_doll_states.idx_user_doll_states_user_6c952402",
+    "label": "Create index \"idx_user_doll_states_user_6c952402\" on \"user_doll_states\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "idx_user_doll_states_user_6c952402",
+        "table": "user_doll_states"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"idx_user_doll_states_user_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"idx_user_doll_states_user_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"idx_user_doll_states_user_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"idx_user_doll_states_user_6c952402\"",
+        "sql": "CREATE INDEX \"idx_user_doll_states_user_6c952402\" ON \"public\".\"user_doll_states\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"idx_user_doll_states_user_6c952402\" exists on \"user_doll_states\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"idx_user_doll_states_user_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"user_doll_states\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.user_goals.idx_user_goals_user_557bacf8",
+    "label": "Create index \"idx_user_goals_user_557bacf8\" on \"user_goals\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "idx_user_goals_user_557bacf8",
+        "table": "user_goals"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"idx_user_goals_user_557bacf8\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"idx_user_goals_user_557bacf8\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"idx_user_goals_user_557bacf8\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"idx_user_goals_user_557bacf8\"",
+        "sql": "CREATE INDEX \"idx_user_goals_user_557bacf8\" ON \"public\".\"user_goals\" (\"user_id\", \"sort_order\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"idx_user_goals_user_557bacf8\" exists on \"user_goals\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"idx_user_goals_user_557bacf8\"",
+          "i",
+          "I",
+          "\"public\".\"user_goals\"",
+          "btree",
+          "[\"user_id\",\"sort_order\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.user_goals.user_goals_user_id_idx_6c952402",
+    "label": "Create index \"user_goals_user_id_idx_6c952402\" on \"user_goals\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "user_goals_user_id_idx_6c952402",
+        "table": "user_goals"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"user_goals_user_id_idx_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"user_goals_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"user_goals_user_id_idx_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"user_goals_user_id_idx_6c952402\"",
+        "sql": "CREATE INDEX \"user_goals_user_id_idx_6c952402\" ON \"public\".\"user_goals\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"user_goals_user_id_idx_6c952402\" exists on \"user_goals\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"user_goals_user_id_idx_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"user_goals\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.user_photos.idx_user_photos_user_doll_1accf422",
+    "label": "Create index \"idx_user_photos_user_doll_1accf422\" on \"user_photos\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "idx_user_photos_user_doll_1accf422",
+        "table": "user_photos"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"idx_user_photos_user_doll_1accf422\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"idx_user_photos_user_doll_1accf422\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"idx_user_photos_user_doll_1accf422\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"idx_user_photos_user_doll_1accf422\"",
+        "sql": "CREATE INDEX \"idx_user_photos_user_doll_1accf422\" ON \"public\".\"user_photos\" (\"user_id\", \"doll_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"idx_user_photos_user_doll_1accf422\" exists on \"user_photos\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"idx_user_photos_user_doll_1accf422\"",
+          "i",
+          "I",
+          "\"public\".\"user_photos\"",
+          "btree",
+          "[\"user_id\",\"doll_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.user_photos.user_photos_user_id_idx_6c952402",
+    "label": "Create index \"user_photos_user_id_idx_6c952402\" on \"user_photos\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "user_photos_user_id_idx_6c952402",
+        "table": "user_photos"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"user_photos_user_id_idx_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"user_photos_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"user_photos_user_id_idx_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"user_photos_user_id_idx_6c952402\"",
+        "sql": "CREATE INDEX \"user_photos_user_id_idx_6c952402\" ON \"public\".\"user_photos\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"user_photos_user_id_idx_6c952402\" exists on \"user_photos\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"user_photos_user_id_idx_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"user_photos\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.profiles.profiles_id_fkey",
+    "label": "Add foreign key \"profiles_id_fkey\" on \"profiles\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "profiles_id_fkey",
+        "table": "profiles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"profiles_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "profiles_id_fkey",
+          "public",
+          "\"public\".\"profiles\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"profiles_id_fkey\" on \"profiles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"profiles_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"profiles\"\nADD CONSTRAINT \"profiles_id_fkey\"\nFOREIGN KEY (\"id\")\nREFERENCES \"auth\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"profiles_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "profiles_id_fkey",
+          "public",
+          "\"public\".\"profiles\"",
+          "f",
+          "[\"id\"]",
+          "\"auth\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.user_custom_dolls.user_custom_dolls_user_id_fkey",
+    "label": "Add foreign key \"user_custom_dolls_user_id_fkey\" on \"user_custom_dolls\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "user_custom_dolls_user_id_fkey",
+        "table": "user_custom_dolls"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"user_custom_dolls_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "user_custom_dolls_user_id_fkey",
+          "public",
+          "\"public\".\"user_custom_dolls\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"user_custom_dolls_user_id_fkey\" on \"user_custom_dolls\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"user_custom_dolls_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"user_custom_dolls\"\nADD CONSTRAINT \"user_custom_dolls_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"auth\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"user_custom_dolls_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "user_custom_dolls_user_id_fkey",
+          "public",
+          "\"public\".\"user_custom_dolls\"",
+          "f",
+          "[\"user_id\"]",
+          "\"auth\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.user_doll_states.user_doll_states_user_id_fkey",
+    "label": "Add foreign key \"user_doll_states_user_id_fkey\" on \"user_doll_states\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "user_doll_states_user_id_fkey",
+        "table": "user_doll_states"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"user_doll_states_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "user_doll_states_user_id_fkey",
+          "public",
+          "\"public\".\"user_doll_states\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"user_doll_states_user_id_fkey\" on \"user_doll_states\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"user_doll_states_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"user_doll_states\"\nADD CONSTRAINT \"user_doll_states_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"auth\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"user_doll_states_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "user_doll_states_user_id_fkey",
+          "public",
+          "\"public\".\"user_doll_states\"",
+          "f",
+          "[\"user_id\"]",
+          "\"auth\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.user_goals.user_goals_user_id_fkey",
+    "label": "Add foreign key \"user_goals_user_id_fkey\" on \"user_goals\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "user_goals_user_id_fkey",
+        "table": "user_goals"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"user_goals_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "user_goals_user_id_fkey",
+          "public",
+          "\"public\".\"user_goals\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"user_goals_user_id_fkey\" on \"user_goals\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"user_goals_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"user_goals\"\nADD CONSTRAINT \"user_goals_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"auth\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"user_goals_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "user_goals_user_id_fkey",
+          "public",
+          "\"public\".\"user_goals\"",
+          "f",
+          "[\"user_id\"]",
+          "\"auth\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.user_photos.user_photos_user_id_fkey",
+    "label": "Add foreign key \"user_photos_user_id_fkey\" on \"user_photos\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "user_photos_user_id_fkey",
+        "table": "user_photos"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"user_photos_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "user_photos_user_id_fkey",
+          "public",
+          "\"public\".\"user_photos\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"user_photos_user_id_fkey\" on \"user_photos\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"user_photos_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"user_photos\"\nADD CONSTRAINT \"user_photos_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"auth\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"user_photos_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "user_photos_user_id_fkey",
+          "public",
+          "\"public\".\"user_photos\"",
+          "f",
+          "[\"user_id\"]",
+          "\"auth\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.profiles",
+    "label": "Enable row-level security on \"profiles\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "profiles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"profiles\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "profiles"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"profiles\"",
+        "sql": "ALTER TABLE \"public\".\"profiles\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"profiles\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "profiles"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.user_custom_dolls",
+    "label": "Enable row-level security on \"user_custom_dolls\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "user_custom_dolls"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"user_custom_dolls\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "user_custom_dolls"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"user_custom_dolls\"",
+        "sql": "ALTER TABLE \"public\".\"user_custom_dolls\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"user_custom_dolls\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "user_custom_dolls"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.user_doll_states",
+    "label": "Enable row-level security on \"user_doll_states\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "user_doll_states"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"user_doll_states\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "user_doll_states"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"user_doll_states\"",
+        "sql": "ALTER TABLE \"public\".\"user_doll_states\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"user_doll_states\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "user_doll_states"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.user_goals",
+    "label": "Enable row-level security on \"user_goals\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "user_goals"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"user_goals\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "user_goals"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"user_goals\"",
+        "sql": "ALTER TABLE \"public\".\"user_goals\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"user_goals\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "user_goals"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.user_photos",
+    "label": "Enable row-level security on \"user_photos\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "user_photos"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"user_photos\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "user_photos"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"user_photos\"",
+        "sql": "ALTER TABLE \"public\".\"user_photos\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"user_photos\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "user_photos"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.profiles.profiles_owner_all_a662f4a3",
+    "label": "Create RLS policy \"profiles_owner_all_a662f4a3\" on \"profiles\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "profiles_owner_all_a662f4a3",
+        "table": "profiles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"profiles_owner_all_a662f4a3\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "profiles",
+          "profiles_owner_all_a662f4a3"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"profiles_owner_all_a662f4a3\" on \"profiles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"profiles_owner_all_a662f4a3\"",
+        "sql": "CREATE POLICY \"profiles_owner_all_a662f4a3\" ON \"public\".\"profiles\" AS PERMISSIVE FOR ALL TO authenticated USING (id = auth.uid()) WITH CHECK (id = auth.uid())",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"profiles_owner_all_a662f4a3\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "profiles",
+          "profiles_owner_all_a662f4a3",
+          "ALL",
+          "PERMISSIVE",
+          "[\"authenticated\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.user_custom_dolls.custom_dolls_owner_all_8e8762ee",
+    "label": "Create RLS policy \"custom_dolls_owner_all_8e8762ee\" on \"user_custom_dolls\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "custom_dolls_owner_all_8e8762ee",
+        "table": "user_custom_dolls"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"custom_dolls_owner_all_8e8762ee\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "user_custom_dolls",
+          "custom_dolls_owner_all_8e8762ee"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"custom_dolls_owner_all_8e8762ee\" on \"user_custom_dolls\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"custom_dolls_owner_all_8e8762ee\"",
+        "sql": "CREATE POLICY \"custom_dolls_owner_all_8e8762ee\" ON \"public\".\"user_custom_dolls\" AS PERMISSIVE FOR ALL TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid())",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"custom_dolls_owner_all_8e8762ee\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "user_custom_dolls",
+          "custom_dolls_owner_all_8e8762ee",
+          "ALL",
+          "PERMISSIVE",
+          "[\"authenticated\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.user_doll_states.doll_states_owner_all_8e8762ee",
+    "label": "Create RLS policy \"doll_states_owner_all_8e8762ee\" on \"user_doll_states\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "doll_states_owner_all_8e8762ee",
+        "table": "user_doll_states"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"doll_states_owner_all_8e8762ee\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "user_doll_states",
+          "doll_states_owner_all_8e8762ee"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"doll_states_owner_all_8e8762ee\" on \"user_doll_states\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"doll_states_owner_all_8e8762ee\"",
+        "sql": "CREATE POLICY \"doll_states_owner_all_8e8762ee\" ON \"public\".\"user_doll_states\" AS PERMISSIVE FOR ALL TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid())",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"doll_states_owner_all_8e8762ee\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "user_doll_states",
+          "doll_states_owner_all_8e8762ee",
+          "ALL",
+          "PERMISSIVE",
+          "[\"authenticated\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.user_goals.goals_owner_all_8e8762ee",
+    "label": "Create RLS policy \"goals_owner_all_8e8762ee\" on \"user_goals\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "goals_owner_all_8e8762ee",
+        "table": "user_goals"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"goals_owner_all_8e8762ee\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "user_goals",
+          "goals_owner_all_8e8762ee"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"goals_owner_all_8e8762ee\" on \"user_goals\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"goals_owner_all_8e8762ee\"",
+        "sql": "CREATE POLICY \"goals_owner_all_8e8762ee\" ON \"public\".\"user_goals\" AS PERMISSIVE FOR ALL TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid())",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"goals_owner_all_8e8762ee\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "user_goals",
+          "goals_owner_all_8e8762ee",
+          "ALL",
+          "PERMISSIVE",
+          "[\"authenticated\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.user_photos.photos_owner_all_8e8762ee",
+    "label": "Create RLS policy \"photos_owner_all_8e8762ee\" on \"user_photos\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "photos_owner_all_8e8762ee",
+        "table": "user_photos"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"photos_owner_all_8e8762ee\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "user_photos",
+          "photos_owner_all_8e8762ee"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"photos_owner_all_8e8762ee\" on \"user_photos\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"photos_owner_all_8e8762ee\"",
+        "sql": "CREATE POLICY \"photos_owner_all_8e8762ee\" ON \"public\".\"user_photos\" AS PERMISSIVE FOR ALL TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid())",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"photos_owner_all_8e8762ee\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "user_photos",
+          "photos_owner_all_8e8762ee",
+          "ALL",
+          "PERMISSIVE",
+          "[\"authenticated\"]"
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,39 @@
+{
+  "name": "dolls-archive-web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma contract emit && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "prisma:emit": "prisma contract emit",
+    "prisma:plan": "prisma migration plan",
+    "prisma:migrate": "prisma db migrate",
+    "prisma:verify": "prisma db verify",
+    "sync-catalog": "cp ../catalogo_colecciones.json public/catalogo_colecciones.json"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@prisma/orm-extension-supabase": "^8.0.0-rc.25",
+    "@prisma/orm-postgres": "^8.0.0-rc.25",
+    "@supabase/ssr": "^0.5.2",
+    "@supabase/supabase-js": "^2.49.1",
+    "dotenv": "^18.0.10",
+    "lucide-react": "^0.469.0",
+    "next": "^15.2.0",
+    "pg": "^8.23.1",
+    "prisma": "^8.0.0-rc.36",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.9.3"
+  }
+}

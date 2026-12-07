@@ -1,0 +1,308 @@
+[
+  {
+    "id": "table.catalog_overrides",
+    "label": "Create table \"catalog_overrides\"",
+    "summary": "Creates table \"catalog_overrides\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "catalog_overrides"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"catalog_overrides\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"catalog_overrides\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"catalog_overrides\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"catalog_overrides\"",
+        "sql": "CREATE TABLE \"public\".\"catalog_overrides\" (\n  \"admin_notes\" text DEFAULT '' NOT NULL,\n  \"badges\" jsonb,\n  \"brand\" text,\n  \"character\" text,\n  \"cover_override\" text,\n  \"custom_variants\" jsonb NOT NULL,\n  \"doll_id\" text NOT NULL,\n  \"extra_images\" jsonb NOT NULL,\n  \"generation\" text,\n  \"hidden\" bool DEFAULT false NOT NULL,\n  \"hidden_image_srcs\" jsonb NOT NULL,\n  \"line\" text,\n  \"merge_mode\" text,\n  \"merged_into_id\" text,\n  \"source\" text,\n  \"title\" text,\n  \"type\" text,\n  \"updated_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"updated_by\" uuid,\n  \"variant_label\" text,\n  \"year\" int4,\n  PRIMARY KEY (\"doll_id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"catalog_overrides\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"catalog_overrides\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"catalog_overrides\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.profiles.is_admin",
+    "label": "Add column \"is_admin\" to \"profiles\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "is_admin",
+        "table": "profiles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"is_admin\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "profiles",
+          "is_admin"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"is_admin\" on \"profiles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"is_admin\"",
+        "sql": "ALTER TABLE \"public\".\"profiles\" ADD COLUMN \"is_admin\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"is_admin\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "profiles",
+          "is_admin"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"is_admin\" on \"profiles\""
+        }
+      },
+      {
+        "description": "verify column \"is_admin\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "profiles",
+          "is_admin",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"is_admin\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "profiles",
+          "is_admin",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.catalog_overrides.idx_catalog_overrides_merged_into_da085df0",
+    "label": "Create index \"idx_catalog_overrides_merged_into_da085df0\" on \"catalog_overrides\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "idx_catalog_overrides_merged_into_da085df0",
+        "table": "catalog_overrides"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"idx_catalog_overrides_merged_into_da085df0\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"idx_catalog_overrides_merged_into_da085df0\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"idx_catalog_overrides_merged_into_da085df0\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"idx_catalog_overrides_merged_into_da085df0\"",
+        "sql": "CREATE INDEX \"idx_catalog_overrides_merged_into_da085df0\" ON \"public\".\"catalog_overrides\" (\"merged_into_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"idx_catalog_overrides_merged_into_da085df0\" exists on \"catalog_overrides\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"idx_catalog_overrides_merged_into_da085df0\"",
+          "i",
+          "I",
+          "\"public\".\"catalog_overrides\"",
+          "btree",
+          "[\"merged_into_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.catalog_overrides",
+    "label": "Enable row-level security on \"catalog_overrides\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "catalog_overrides"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"catalog_overrides\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "catalog_overrides"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"catalog_overrides\"",
+        "sql": "ALTER TABLE \"public\".\"catalog_overrides\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"catalog_overrides\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "catalog_overrides"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.catalog_overrides.catalog_overrides_admin_write_6668a14f",
+    "label": "Create RLS policy \"catalog_overrides_admin_write_6668a14f\" on \"catalog_overrides\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "catalog_overrides_admin_write_6668a14f",
+        "table": "catalog_overrides"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"catalog_overrides_admin_write_6668a14f\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "catalog_overrides",
+          "catalog_overrides_admin_write_6668a14f"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"catalog_overrides_admin_write_6668a14f\" on \"catalog_overrides\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"catalog_overrides_admin_write_6668a14f\"",
+        "sql": "CREATE POLICY \"catalog_overrides_admin_write_6668a14f\" ON \"public\".\"catalog_overrides\" AS PERMISSIVE FOR ALL TO authenticated USING (exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin = true)) WITH CHECK (exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin = true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"catalog_overrides_admin_write_6668a14f\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "catalog_overrides",
+          "catalog_overrides_admin_write_6668a14f",
+          "ALL",
+          "PERMISSIVE",
+          "[\"authenticated\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.catalog_overrides.catalog_overrides_public_read_fe8f1189",
+    "label": "Create RLS policy \"catalog_overrides_public_read_fe8f1189\" on \"catalog_overrides\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "catalog_overrides_public_read_fe8f1189",
+        "table": "catalog_overrides"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"catalog_overrides_public_read_fe8f1189\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "catalog_overrides",
+          "catalog_overrides_public_read_fe8f1189"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"catalog_overrides_public_read_fe8f1189\" on \"catalog_overrides\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"catalog_overrides_public_read_fe8f1189\"",
+        "sql": "CREATE POLICY \"catalog_overrides_public_read_fe8f1189\" ON \"public\".\"catalog_overrides\" AS PERMISSIVE FOR SELECT TO anon, authenticated USING (true)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"catalog_overrides_public_read_fe8f1189\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "catalog_overrides",
+          "catalog_overrides_public_read_fe8f1189",
+          "SELECT",
+          "PERMISSIVE",
+          "[\"anon\",\"authenticated\"]"
+        ]
+      }
+    ]
+  }
+]

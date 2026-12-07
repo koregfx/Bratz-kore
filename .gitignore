@@ -1,0 +1,34 @@
+# Heavy local image archives (~1.4 GB)
+/mis_bratz/
+/mis_monster_high/
+/lookinbratz_images/
+
+# Root generated outputs & scraper cache (web/public/catalogo_colecciones.json remains tracked)
+/catalogo_colecciones.html
+/catalogo_colecciones.json
+/registry_cache/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / Next.js / Vite / Vercel
+node_modules/
+.next/
+dist/
+out/
+.vercel/
+*.tsbuildinfo
+web/next-env.d.ts
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# OS / Editor
+.DS_Store
+Thumbs.db
