@@ -40,6 +40,7 @@ import type {
 } from "@/types";
 import { formatCurrency } from "@/utils/purchases";
 import { formatPoints } from "@/utils/shop";
+import { ThemeSelector } from "@/components/ThemeSelector";
 
 interface ToolsSheetProps {
   open: boolean;
@@ -85,14 +86,6 @@ interface ToolsSheetProps {
   onForceSyncToCloud: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
-
-const THEME_SWATCHES: { id: ThemeAccent; label: string; color: string }[] = [
-  { id: "crimson", label: "Carmesí", color: "#b81d5b" },
-  { id: "violet", label: "Violeta", color: "#6e27a8" },
-  { id: "teal", label: "Turquesa", color: "#0f6f8a" },
-  { id: "amber", label: "Ámbar", color: "#b45309" },
-  { id: "slate", label: "Grafito", color: "#334155" },
-];
 
 export const ToolsSheet: React.FC<ToolsSheetProps> = ({
   open,
@@ -335,23 +328,12 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
             {sections.appearance && (
               <div className="sheet-accordion-body">
                 <div className="auth-field">
-                  <label>Color de acento</label>
-                  <div className="color-swatch-row">
-                    {THEME_SWATCHES.map((sw) => (
-                      <button
-                        key={sw.id}
-                        type="button"
-                        className={`theme-chip-mini ${
-                          preferences.themeAccent === sw.id ? "active" : ""
-                        }`}
-                        style={{ "--swatch": sw.color } as React.CSSProperties}
-                        onClick={() => onQuickThemeChange(sw.id)}
-                      >
-                        <span className="theme-dot" />
-                        <span>{sw.label}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <label>Tema visual</label>
+                  <ThemeSelector
+                    value={preferences.themeAccent}
+                    compact
+                    onSelect={onQuickThemeChange}
+                  />
                 </div>
 
                 <div className="auth-field">

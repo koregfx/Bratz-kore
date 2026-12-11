@@ -15,6 +15,7 @@ import {
   FolderPlus,
   Heart,
   Menu,
+  Palette,
   Search,
   Shield,
   SlidersHorizontal,
@@ -177,6 +178,7 @@ import { PwaOverlays, PwaStatusBars } from "@/components/PwaManager";
 import { ToolsSheet } from "@/components/ToolsSheet";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { triggerLightHaptic } from "@/utils/haptics";
+import { getThemeDefinition } from "@/utils/themes";
 
 const PAGE_SIZE = 72;
 
@@ -222,6 +224,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [preferences, setPreferences] = useState<UserPreferences>(
     DEFAULT_PREFERENCES,
   );
+  const [previewTheme, setPreviewTheme] = useState<ThemeAccent | null>(null);
   const [savingPrefs, setSavingPrefs] = useState(false);
 
   const [userState, setUserState] = useState<UserCollectionState>(() =>
@@ -699,6 +702,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     }
     if (prefsModalOpen) {
       setPrefsModalOpen(false);
+      setPreviewTheme(null);
       return true;
     }
     if (authModalOpen) {
@@ -2658,6 +2662,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     async (nextPrefs: UserPreferences) => {
       setSavingPrefs(true);
       try {
+        setPreviewTheme(null);
         applyPreferencesToView(nextPrefs);
         saveLocalPreferences(nextPrefs);
         if (user) {
@@ -3217,13 +3222,25 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     handleOpenDoll(pick.id, 0);
   }, [filteredItems, items, handleOpenDoll]);
 
+  const activeTheme = previewTheme || preferences.themeAccent;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.dataset.theme = activeTheme;
+    const def = getThemeDefinition(activeTheme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute("content", def.bgPage);
+    }
+  }, [activeTheme]);
+
   const mobileDensity: "s" | "m" | "l" =
     cardMin <= 195 ? "s" : cardMin >= 290 ? "l" : "m";
 
   return (
     <div
       className="app-shell"
-      data-theme={preferences.themeAccent}
+      data-theme={activeTheme}
       data-density={mobileDensity}
       style={{ "--card-min": `${cardMin}px` } as React.CSSProperties}
     >
@@ -3350,6 +3367,15 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             ) : (
               <ChevronDown size={13} />
             )}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm desktop-only-action"
+            title="Cambiar tema visual"
+            onClick={() => setToolsSheetOpen(true)}
+          >
+            <Palette size={14} /> Temas
           </button>
 
           <button
@@ -4223,7 +4249,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         preferences={preferences}
         availableBrands={availableBrands}
         saving={savingPrefs}
-        onClose={() => setPrefsModalOpen(false)}
+        onPreviewTheme={setPreviewTheme}
+        onClose={() => {
+          setPreviewTheme(null);
+          setPrefsModalOpen(false);
+        }}
         onSave={handleSavePreferences}
         onSyncLocalToCloud={handleForceSyncToCloud}
         onSignOut={handleSignOut}

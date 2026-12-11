@@ -73,6 +73,16 @@ interface ImageFinderModalProps {
   onPickFilesOnly?: (files: File[]) => void;
 }
 
+const PRIMARY_LAUNCHER_IDS = new Set([
+  "google-images",
+  "pinterest",
+  "instagram",
+  "tiktok",
+  "reddit",
+  "ebay",
+  "vinted",
+]);
+
 const PRESET_OPTIONS: { id: ImageSearchQueryPreset; label: string }[] = [
   { id: "default", label: "Base" },
   { id: "nib", label: "En caja (NIB)" },
@@ -204,6 +214,8 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
 
   const [dollPickerQuery, setDollPickerQuery] = useState("");
   const [showStandalonePicker, setShowStandalonePicker] = useState(false);
+  const [showAllLaunchers, setShowAllLaunchers] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
 
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -335,6 +347,8 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
       setActiveTab("all");
       setPreset("default");
       setShowApiHelp(false);
+      setShowAllLaunchers(false);
+      setDropActive(false);
       setMarkOwned(false);
 
       const nextTarget =
@@ -554,14 +568,20 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
 
   const launchers = useMemo(() => buildExternalSearchLaunchers(query), [query]);
 
-  const groupedLaunchers = useMemo(
-    () => ({
-      google: launchers.filter((l) => l.category === "google"),
-      social: launchers.filter((l) => l.category === "social"),
-      market: launchers.filter((l) => l.category === "market"),
-    }),
-    [launchers],
-  );
+  const { primaryLaunchers, secondaryLaunchers, primaryGoogleUrl } =
+    useMemo(() => {
+      const primary = launchers.filter((l) => PRIMARY_LAUNCHER_IDS.has(l.id));
+      const secondary = launchers.filter((l) => !PRIMARY_LAUNCHER_IDS.has(l.id));
+      const googleUrl =
+        primary.find((l) => l.id === "google-images")?.url ||
+        launchers[0]?.url ||
+        "";
+      return {
+        primaryLaunchers: primary,
+        secondaryLaunchers: secondary,
+        primaryGoogleUrl: googleUrl,
+      };
+    }, [launchers]);
 
   const filteredPickerDolls = useMemo(() => {
     if (!availableDolls.length) return [];
@@ -819,7 +839,7 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
     >
       <div className="img-finder-shell">
         {/* HEADER */}
-        <div className="goal-modal-header">
+        <div className="goal-modal-header img-finder-header">
           <div className="goal-modal-title-wrap">
             {targetDoll?.cover ? (
               <img
@@ -866,7 +886,7 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
                     ]
                       .filter(Boolean)
                       .join(" · ")
-                  : "Busca en Google, redes sociales, wikis o pega una URL / imagen (Ctrl+V)"}
+                  : "Google, redes sociales, wikis o pega una URL / imagen"}
               </p>
             </div>
           </div>
@@ -951,81 +971,6 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
             </div>
           )}
 
-        {/* SEARCH FORM + PRESETS */}
-        <div className="img-finder-search-bar">
-          <form
-            className="img-finder-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const scope: ImageSearchPlatformScope =
-                activeTab === "url" ? "all" : activeTab;
-              if (activeTab === "url") setActiveTab("all");
-              void runSearch(query, scope, searchContext?.brand);
-            }}
-          >
-            <div className="img-finder-input-wrap">
-              <Search size={15} />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Ej. Bratz Cloe Slumber Party doll..."
-                aria-label="Términos de búsqueda de imágenes"
-              />
-              {query && (
-                <button
-                  type="button"
-                  className="search-clear visible"
-                  aria-label="Limpiar consulta"
-                  onClick={() => setQuery("")}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-            <button
-              type="submit"
-              className="btn btn-pink btn-sm"
-              disabled={loading || query.trim().length < 2}
-            >
-              {loading ? (
-                <>
-                  <Loader2 size={14} className="spin" /> Buscando...
-                </>
-              ) : (
-                <>
-                  <Search size={14} /> Buscar
-                </>
-              )}
-            </button>
-          </form>
-
-          <div className="img-finder-presets">
-            {PRESET_OPTIONS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={`mini-btn ${preset === p.id ? "active" : ""}`}
-                onClick={() => handleSelectPreset(p.id)}
-              >
-                {p.label}
-              </button>
-            ))}
-            {searchContext?.year && (
-              <button
-                type="button"
-                className={`mini-btn ${preset === "year" ? "active" : ""}`}
-                onClick={() => handleSelectPreset("year")}
-              >
-                + {searchContext.year}
-              </button>
-            )}
-            <span className="img-finder-paste-hint">
-              <ClipboardPaste size={12} /> Puedes pegar imágenes o URLs con <kbd>Ctrl+V</kbd>
-            </span>
-          </div>
-        </div>
-
         {/* PLATFORM SCOPE TABS */}
         <div className="upload-tabs img-finder-tabs" role="tablist">
           <button
@@ -1080,90 +1025,160 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
           </button>
         </div>
 
+        {/* SEARCH FORM + PRESETS (only on live search tabs) */}
+        {activeTab !== "url" && (
+          <div className="img-finder-search-bar">
+            <form
+              className="img-finder-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runSearch(query, activeTab, searchContext?.brand);
+              }}
+            >
+              <div className="img-finder-input-wrap">
+                <Search size={15} />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Ej. Bratz Cloe Slumber Party doll..."
+                  aria-label="Términos de búsqueda de imágenes"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="search-clear visible"
+                    aria-label="Limpiar consulta"
+                    onClick={() => setQuery("")}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                className="btn btn-pink btn-sm"
+                disabled={loading || query.trim().length < 2}
+              >
+                {loading ? (
+                  <>
+                    <Loader2 size={14} className="spin" /> Buscando...
+                  </>
+                ) : (
+                  <>
+                    <Search size={14} /> Buscar
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className="img-finder-presets">
+              {PRESET_OPTIONS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`mini-btn ${preset === p.id ? "active" : ""}`}
+                  onClick={() => handleSelectPreset(p.id)}
+                >
+                  {p.label}
+                </button>
+              ))}
+              {searchContext?.year && (
+                <button
+                  type="button"
+                  className={`mini-btn ${preset === "year" ? "active" : ""}`}
+                  onClick={() => handleSelectPreset("year")}
+                >
+                  + {searchContext.year}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* SCROLLABLE BODY */}
         <div className="img-finder-body">
-          {/* EXTERNAL 1-CLICK LAUNCHERS */}
-          {launchers.length > 0 && (
-            <div className="img-finder-launchers">
-              <div className="img-finder-launchers-group">
-                <span className="img-finder-launch-label">Abrir en Google:</span>
-                {groupedLaunchers.google.map((l) => (
+          {/* COMPACT EXTERNAL LAUNCH STRIP (SEARCH TABS) */}
+          {activeTab !== "url" && launchers.length > 0 && (
+            <div className="img-finder-quick-strip">
+              <div className="img-finder-quick-row">
+                <span className="img-finder-launch-label">Abrir fuera:</span>
+                {primaryLaunchers.map((l) => (
                   <a
                     key={l.id}
                     href={l.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="img-finder-launch-pill is-google"
+                    className={`img-finder-launch-pill ${
+                      l.id === "google-images" ? "is-primary" : ""
+                    }`}
                     title={l.hint}
                   >
                     {l.label} <ExternalLink size={10} />
                   </a>
                 ))}
-              </div>
-              <div className="img-finder-launchers-group">
-                <span className="img-finder-launch-label">Redes sociales:</span>
-                {groupedLaunchers.social.map((l) => (
-                  <a
-                    key={l.id}
-                    href={l.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="img-finder-launch-pill is-social"
-                    title={l.hint}
+                {secondaryLaunchers.length > 0 && (
+                  <button
+                    type="button"
+                    className={`mini-btn img-finder-more-btn ${
+                      showAllLaunchers ? "active" : ""
+                    }`}
+                    onClick={() => setShowAllLaunchers((v) => !v)}
                   >
-                    {l.label} <ExternalLink size={10} />
-                  </a>
-                ))}
+                    {showAllLaunchers ? "Menos" : `+ Más (${secondaryLaunchers.length})`}
+                  </button>
+                )}
               </div>
-              <div className="img-finder-launchers-group">
-                <span className="img-finder-launch-label">2ª mano:</span>
-                {groupedLaunchers.market.map((l) => (
-                  <a
-                    key={l.id}
-                    href={l.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="img-finder-launch-pill"
-                    title={l.hint}
-                  >
-                    {l.label} <ExternalLink size={10} />
-                  </a>
-                ))}
-              </div>
+              {showAllLaunchers && secondaryLaunchers.length > 0 && (
+                <div className="img-finder-quick-row is-secondary">
+                  {secondaryLaunchers.map((l) => (
+                    <a
+                      key={l.id}
+                      href={l.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="img-finder-launch-pill"
+                      title={l.hint}
+                    >
+                      {l.label} <ExternalLink size={10} />
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {/* PROVIDER STATUS PILLS */}
           {activeTab !== "url" && searchResponse && (
             <div className="img-finder-status-bar">
-              {searchResponse.providers.map((p) => (
-                <span
-                  key={`${p.id}-${p.label}`}
-                  className={`img-finder-provider-pill status-${p.status}`}
-                  title={p.message || p.label}
-                >
-                  {p.status === "ok" && `✓ ${p.label} (${p.count})`}
-                  {p.status === "empty" && `${p.label}: 0`}
-                  {p.status === "rate_limited" && `${p.label}: límite`}
-                  {p.status === "error" && `${p.label}: error`}
-                  {p.status === "unconfigured" && `${p.label}: sin API key`}
-                </span>
-              ))}
+              <div className="img-finder-status-pills">
+                {searchResponse.providers.map((p) => (
+                  <span
+                    key={`${p.id}-${p.label}`}
+                    className={`img-finder-provider-pill status-${p.status}`}
+                    title={p.message || p.label}
+                  >
+                    {p.status === "ok" && `✓ ${p.label} (${p.count})`}
+                    {p.status === "empty" && `${p.label}: 0`}
+                    {p.status === "rate_limited" && `${p.label}: límite`}
+                    {p.status === "error" && `${p.label}: error`}
+                    {p.status === "unconfigured" && `${p.label}: sin API key`}
+                  </span>
+                ))}
+              </div>
               {!hasGoogleApi && googleUnconfigured && (
                 <button
                   type="button"
-                  className="mini-btn"
+                  className="mini-btn img-finder-api-toggle"
                   onClick={() => setShowApiHelp((v) => !v)}
                 >
-                  {showApiHelp
-                    ? "Ocultar ayuda Google API"
-                    : "¿Cómo activar resultados directos de Google?"}
+                  {showApiHelp ? "Ocultar ayuda API" : "Configurar Google API"}
                 </button>
               )}
             </div>
           )}
 
-          {showApiHelp && !hasGoogleApi && (
+          {activeTab !== "url" && showApiHelp && !hasGoogleApi && (
             <div className="img-finder-api-help">
               <strong>
                 Búsqueda directa de Google / Instagram / TikTok en servidor (opcional)
@@ -1193,78 +1208,193 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
             </div>
           )}
 
-          {/* URL EXTRACT & CLIPBOARD TAB */}
+          {/* URL EXTRACT & CLIPBOARD WORKSPACE */}
           {activeTab === "url" && (
-            <div className="img-finder-url-panel">
-              <form
-                className="img-finder-url-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleExtractUrl(urlInput);
-                }}
-              >
-                <div className="img-finder-input-wrap">
-                  <Link2 size={15} />
+            <div className="img-finder-url-workspace">
+              <div className="img-finder-import-split">
+                {/* LEFT CARD: INTERACTIVE PASTE & DROP ZONE */}
+                <div
+                  className={`img-finder-dropzone ${dropActive ? "active" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => localFileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      localFileInputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropActive(true);
+                  }}
+                  onDragLeave={(e) => {
+                    if (e.currentTarget === e.target) setDropActive(false);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDropActive(false);
+                    if (e.dataTransfer.files?.length) {
+                      addLocalFilesToPasted(e.dataTransfer.files);
+                    }
+                  }}
+                >
+                  <span className="img-finder-dropzone-icon">
+                    <ClipboardPaste size={22} />
+                  </span>
+                  <strong>Pega con Ctrl+V o arrastra fotos</strong>
+                  <span>
+                    Copia cualquier imagen desde Google, Instagram, Pinterest o
+                    TikTok y pégala aquí.
+                  </span>
+                  <div
+                    className="img-finder-dropzone-actions"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-pink btn-sm"
+                      onClick={() => void handleReadClipboardButton()}
+                    >
+                      <ClipboardPaste size={14} /> Pegar portapapeles
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => localFileInputRef.current?.click()}
+                    >
+                      <Upload size={14} /> Elegir archivo
+                    </button>
+                  </div>
                   <input
-                    type="url"
-                    value={urlInput}
-                    onChange={(e) => setUrlInput(e.target.value)}
-                    placeholder="Pega enlace de Instagram, Pinterest, eBay, Vinted, wiki o imagen directa (https://...)"
-                    aria-label="URL de página o imagen"
+                    ref={localFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    hidden
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        addLocalFilesToPasted(e.target.files);
+                      }
+                      e.target.value = "";
+                    }}
                   />
                 </div>
-                <button
-                  type="submit"
-                  className="btn btn-pink btn-sm"
-                  disabled={extracting || !urlInput.trim()}
-                >
-                  {extracting ? (
-                    <>
-                      <Loader2 size={14} className="spin" /> Analizando...
-                    </>
-                  ) : (
-                    <>
-                      <Search size={14} /> Extraer fotos
-                    </>
+
+                {/* RIGHT CARD: EXTRACT FROM URL */}
+                <div className="img-finder-url-card">
+                  <div className="img-finder-url-card-head">
+                    <strong>Extraer desde enlace</strong>
+                    <span>
+                      URL directa de imagen o página de wiki, Pinterest, eBay,
+                      Vinted, Reddit…
+                    </span>
+                  </div>
+                  <form
+                    className="img-finder-url-card-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleExtractUrl(urlInput);
+                    }}
+                  >
+                    <div className="img-finder-input-wrap">
+                      <Link2 size={15} />
+                      <input
+                        type="url"
+                        value={urlInput}
+                        onChange={(e) => setUrlInput(e.target.value)}
+                        placeholder="https://..."
+                        aria-label="URL de página o imagen"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="btn btn-pink btn-sm"
+                      disabled={extracting || !urlInput.trim()}
+                    >
+                      {extracting ? (
+                        <>
+                          <Loader2 size={14} className="spin" /> Analizando...
+                        </>
+                      ) : (
+                        <>
+                          <Search size={14} /> Extraer fotos
+                        </>
+                      )}
+                    </button>
+                  </form>
+                  {extractError && (
+                    <div className="img-finder-error-banner">
+                      <AlertCircle size={15} />
+                      <span>{extractError}</span>
+                    </div>
                   )}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => void handleReadClipboardButton()}
-                >
-                  <ClipboardPaste size={14} /> Pegar portapapeles
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => localFileInputRef.current?.click()}
-                >
-                  <Upload size={14} /> Archivo local
-                </button>
-                <input
-                  ref={localFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    if (e.target.files?.length) {
-                      addLocalFilesToPasted(e.target.files);
-                    }
-                    e.target.value = "";
-                  }}
-                />
-              </form>
-              <p className="kbd-hint" style={{ margin: 0 }}>
-                Si una red social bloquea la extracción por enlace, abre el acceso directo arriba, haz clic derecho → <strong>Copiar imagen</strong> y pulsa <strong>Ctrl+V</strong> aquí.
-              </p>
-              {extractError && (
-                <div className="img-finder-error-banner">
-                  <AlertCircle size={15} />
-                  <span>{extractError}</span>
                 </div>
-              )}
+              </div>
+
+              {/* QUICK OUTBOUND LAUNCH BAR WITH EDITABLE QUERY */}
+              <div className="img-finder-quick-strip is-url-strip">
+                <div className="img-finder-quick-query-row">
+                  <span className="img-finder-launch-label">Buscar fuera:</span>
+                  <div className="img-finder-inline-query">
+                    <Search size={12} />
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Término para abrir en Google o redes..."
+                      aria-label="Término para accesos externos"
+                    />
+                  </div>
+                </div>
+                {launchers.length > 0 && (
+                  <div className="img-finder-quick-row">
+                    {primaryLaunchers.map((l) => (
+                      <a
+                        key={l.id}
+                        href={l.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`img-finder-launch-pill ${
+                          l.id === "google-images" ? "is-primary" : ""
+                        }`}
+                        title={l.hint}
+                      >
+                        {l.label} <ExternalLink size={10} />
+                      </a>
+                    ))}
+                    {secondaryLaunchers.length > 0 && (
+                      <button
+                        type="button"
+                        className={`mini-btn img-finder-more-btn ${
+                          showAllLaunchers ? "active" : ""
+                        }`}
+                        onClick={() => setShowAllLaunchers((v) => !v)}
+                      >
+                        {showAllLaunchers
+                          ? "Menos"
+                          : `+ Más (${secondaryLaunchers.length})`}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {showAllLaunchers && secondaryLaunchers.length > 0 && (
+                  <div className="img-finder-quick-row is-secondary">
+                    {secondaryLaunchers.map((l) => (
+                      <a
+                        key={l.id}
+                        href={l.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="img-finder-launch-pill"
+                        title={l.hint}
+                      >
+                        {l.label} <ExternalLink size={10} />
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1448,116 +1578,104 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
             </div>
           )}
 
-          {/* EMPTY STATE */}
-          {!loading &&
-            visibleResults.length === 0 &&
-            !(activeTab === "url" && pastedItems.length > 0) && (
-              <div className="empty-state" style={{ padding: "36px 20px" }}>
-                <Search size={28} color="#8a8178" />
+          {/* EMPTY STATE (ONLY ON LIVE SEARCH TABS) */}
+          {activeTab !== "url" &&
+            !loading &&
+            visibleResults.length === 0 && (
+              <div className="empty-state img-finder-empty">
+                <Search size={24} color="#8a8178" />
                 <h3>
-                  {activeTab === "url"
-                    ? "Pega una URL o una imagen copiada"
-                    : activeTab === "google" && !hasGoogleApi
-                      ? "Usa los accesos directos a Google arriba o configura una API"
-                      : "No se encontraron imágenes directas con esta consulta"}
+                  {activeTab === "google" && !hasGoogleApi
+                    ? "Búsqueda directa de Google sin API key"
+                    : "Sin resultados automáticos para esta consulta"}
                 </h3>
                 <p>
-                  {activeTab === "url"
-                    ? "Introduce la dirección de una foto o página web arriba, o pulsa Ctrl+V para pegar cualquier imagen que hayas copiado de Google, Instagram, Pinterest o TikTok."
-                    : "Prueba a simplificar el texto del buscador, cambiar los presets (En caja / Fuera de caja) o abrir los botones de Google Imágenes, Pinterest, Instagram o TikTok arriba y pegar la imagen aquí con Ctrl+V."}
+                  {activeTab === "google" && !hasGoogleApi
+                    ? "Abre Google Imágenes arriba, copia la foto que quieras y pégala aquí con Ctrl+V."
+                    : "Acorta el término, cambia los presets o abre Google Imágenes arriba y pega la foto aquí con Ctrl+V."}
                 </p>
-                {activeTab !== "url" && (
+                <div className="img-finder-empty-actions">
+                  {primaryGoogleUrl && (
+                    <a
+                      href={primaryGoogleUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-pink btn-sm"
+                    >
+                      <Globe size={14} /> Abrir en Google Imágenes{" "}
+                      <ExternalLink size={12} />
+                    </a>
+                  )}
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() => setActiveTab("url")}
                   >
-                    <Link2 size={14} /> Ir a URL / Pegar imagen
+                    <Link2 size={14} /> Ir a URL / Pegar
                   </button>
-                )}
+                </div>
               </div>
             )}
         </div>
 
-        {/* STICKY SELECTION FOOTER */}
+        {/* STREAMLINED STICKY SELECTION FOOTER */}
         <div className="img-finder-footer">
-          <div className="img-finder-footer-top">
+          {saveError && (
+            <div className="img-finder-error-banner">
+              <AlertCircle size={14} />
+              <span>{saveError}</span>
+            </div>
+          )}
+
+          <div className="img-finder-footer-bar">
             <div className="img-finder-selection-summary">
-              {selectedIds.length > 0 && (
-                <div className="img-finder-selected-thumbs" aria-hidden="true">
-                  {selectedIds.slice(0, 4).map((selId) => {
-                    const pasted = pastedById.get(selId);
-                    const remote = allKnownResults.get(selId);
-                    const thumbSrc = pasted
-                      ? pasted.objectUrl
-                      : remote?.thumbUrl || remote?.imageUrl || "";
-                    if (!thumbSrc) return null;
-                    return (
-                      <img
-                        key={selId}
-                        src={thumbSrc}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                      />
-                    );
-                  })}
-                  {selectedIds.length > 4 && (
-                    <span className="img-finder-selected-more">
-                      +{selectedIds.length - 4}
-                    </span>
-                  )}
-                </div>
-              )}
-              <strong>
-                {selectedIds.length}{" "}
-                {selectedIds.length === 1
-                  ? "imagen seleccionada"
-                  : "imágenes seleccionadas"}
-              </strong>
-              {selectedIds.length > 0 && (
-                <button
-                  type="button"
-                  className="mini-btn"
-                  onClick={() => setSelectedIds([])}
-                >
-                  Limpiar
-                </button>
-              )}
-              {saveError && (
-                <span className="img-finder-footer-error">{saveError}</span>
+              {selectedIds.length > 0 ? (
+                <>
+                  <div className="img-finder-selected-thumbs" aria-hidden="true">
+                    {selectedIds.slice(0, 4).map((selId) => {
+                      const pasted = pastedById.get(selId);
+                      const remote = allKnownResults.get(selId);
+                      const thumbSrc = pasted
+                        ? pasted.objectUrl
+                        : remote?.thumbUrl || remote?.imageUrl || "";
+                      if (!thumbSrc) return null;
+                      return (
+                        <img
+                          key={selId}
+                          src={thumbSrc}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                        />
+                      );
+                    })}
+                    {selectedIds.length > 4 && (
+                      <span className="img-finder-selected-more">
+                        +{selectedIds.length - 4}
+                      </span>
+                    )}
+                  </div>
+                  <strong>
+                    {selectedIds.length}{" "}
+                    {selectedIds.length === 1
+                      ? "seleccionada"
+                      : "seleccionadas"}
+                  </strong>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => setSelectedIds([])}
+                  >
+                    Limpiar
+                  </button>
+                </>
+              ) : (
+                <span className="img-finder-footer-muted">
+                  Selecciona fotos o pega con <kbd>Ctrl+V</kbd>
+                </span>
               )}
             </div>
 
-            {saveMode === "doll" &&
-              isAdmin &&
-              onSaveUrlsToCatalog &&
-              onImportFilesToDoll && (
-                <div className="img-finder-target-switch">
-                  <span className="kbd-hint">Guardar en:</span>
-                  <div className="segmented">
-                    <button
-                      type="button"
-                      className={effectiveSaveTarget === "user" ? "active" : ""}
-                      onClick={() => setSaveTarget("user")}
-                    >
-                      Mis fotos (copia guardada)
-                    </button>
-                    <button
-                      type="button"
-                      className={
-                        effectiveSaveTarget === "catalog" ? "active" : ""
-                      }
-                      onClick={() => setSaveTarget("catalog")}
-                    >
-                      <Shield size={12} /> Catálogo global (Admin)
-                    </button>
-                  </div>
-                </div>
-              )}
-          </div>
-
-          <div className="img-finder-footer-bottom">
-            <div className="img-finder-footer-checks">
+            <div className="img-finder-footer-options">
               {saveMode !== "files" && (
                 <label className="check-row">
                   <input
@@ -1565,7 +1683,7 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
                     checked={setAsCover}
                     onChange={(e) => setSetAsCover(e.target.checked)}
                   />
-                  <span>Usar primera como portada</span>
+                  <span>Portada</span>
                 </label>
               )}
               {saveMode !== "files" && effectiveSaveTarget === "user" && (
@@ -1575,9 +1693,32 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
                     checked={markOwned}
                     onChange={(e) => setMarkOwned(e.target.checked)}
                   />
-                  <span>Marcar como &quot;La tengo&quot; (✓)</span>
+                  <span>La tengo</span>
                 </label>
               )}
+              {saveMode === "doll" &&
+                isAdmin &&
+                onSaveUrlsToCatalog &&
+                onImportFilesToDoll && (
+                  <div className="segmented img-finder-target-segmented">
+                    <button
+                      type="button"
+                      className={effectiveSaveTarget === "user" ? "active" : ""}
+                      onClick={() => setSaveTarget("user")}
+                    >
+                      Mis fotos
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        effectiveSaveTarget === "catalog" ? "active" : ""
+                      }
+                      onClick={() => setSaveTarget("catalog")}
+                    >
+                      <Shield size={11} /> Catálogo
+                    </button>
+                  </div>
+                )}
             </div>
 
             <div className="img-finder-footer-cta">
@@ -1590,18 +1731,18 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
               </button>
               <button
                 type="button"
-                className="btn btn-pink"
+                className="btn btn-pink btn-sm"
                 disabled={selectedIds.length === 0 || saving}
                 onClick={() => void handleSaveSelected()}
               >
                 {saving ? (
                   <>
-                    <Loader2 size={15} className="spin" />{" "}
+                    <Loader2 size={14} className="spin" />{" "}
                     {saveProgressText || "Guardando..."}
                   </>
                 ) : (
                   <>
-                    <ImagePlus size={15} />{" "}
+                    <ImagePlus size={14} />{" "}
                     {saveMode === "files"
                       ? `Añadir ${selectedIds.length || ""} ${
                           selectedIds.length === 1 ? "foto" : "fotos"

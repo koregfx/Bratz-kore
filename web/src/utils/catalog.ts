@@ -27,6 +27,7 @@ import {
   sanitizePurchasesList,
   sanitizeWishlistMetaMap,
 } from "./purchases";
+import { DEFAULT_THEME_ID, normalizeThemeAccent } from "./themes";
 
 export const STORAGE_KEY = "collector_archive_state_v1";
 // Backward-compatibility alias for local browser data saved prior to multi-collection refactor
@@ -51,7 +52,7 @@ export const PREFS_STORAGE_KEY = "dolls_registry_prefs_v1";
 export const DEFAULT_PREFERENCES: UserPreferences = {
   displayName: "",
   favoriteBrand: "all",
-  themeAccent: "crimson",
+  themeAccent: DEFAULT_THEME_ID,
   defaultView: "grid",
   defaultSort: "title-asc",
   cardSize: 235,
@@ -445,23 +446,9 @@ export function saveUserState(
   }
 }
 
-// Legacy theme ID migration aliases preserved for existing Supabase profiles / localStorage
-const LEGACY_THEME_MAP: Record<string, ThemeAccent> = {
-  bratz: "crimson",
-  monster: "violet",
-  neon: "teal",
-};
-
 export function sanitizePreferences(raw: unknown): UserPreferences {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_PREFERENCES };
   const obj = raw as Record<string, unknown>;
-  const validAccents: ThemeAccent[] = [
-    "crimson",
-    "violet",
-    "teal",
-    "amber",
-    "slate",
-  ];
   const validViews: ViewMode[] = ["grid", "character", "line", "year"];
   const validSorts: SortMode[] = [
     "title-asc",
@@ -475,9 +462,6 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
   const validBgs: BackdropMode[] = ["white", "dark", "check"];
   const validSizes = [185, 235, 310];
 
-  const rawAccent = typeof obj.themeAccent === "string" ? obj.themeAccent : "";
-  const mappedAccent = LEGACY_THEME_MAP[rawAccent] || rawAccent;
-
   return {
     displayName:
       typeof obj.displayName === "string" ? obj.displayName.slice(0, 60) : "",
@@ -485,9 +469,7 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
       typeof obj.favoriteBrand === "string" && obj.favoriteBrand
         ? obj.favoriteBrand
         : "all",
-    themeAccent: validAccents.includes(mappedAccent as ThemeAccent)
-      ? (mappedAccent as ThemeAccent)
-      : "crimson",
+    themeAccent: normalizeThemeAccent(obj.themeAccent),
     defaultView: validViews.includes(obj.defaultView as ViewMode)
       ? (obj.defaultView as ViewMode)
       : "grid",

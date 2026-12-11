@@ -304,7 +304,17 @@ export interface UserCollectionState {
   monthlyBudget: number | null;
 }
 
-export type ThemeAccent = "crimson" | "violet" | "teal" | "amber" | "slate";
+export type ThemeAccent =
+  | "crimson"
+  | "y2k-pink"
+  | "violet"
+  | "teal"
+  | "matcha"
+  | "amber"
+  | "slate"
+  | "obsidian"
+  | "monster-night"
+  | "cyber-teal";
 
 export interface UserPreferences {
   displayName: string;

@@ -19,6 +19,7 @@ import type {
   VariantDisplayMode,
   ViewMode,
 } from "@/types";
+import { ThemeSelector } from "@/components/ThemeSelector";
 
 interface PreferencesModalProps {
   open: boolean;
@@ -26,6 +27,7 @@ interface PreferencesModalProps {
   preferences: UserPreferences;
   availableBrands: string[];
   saving: boolean;
+  onPreviewTheme?: (accent: ThemeAccent | null) => void;
   onClose: () => void;
   onSave: (prefs: UserPreferences) => Promise<void>;
   onSyncLocalToCloud: () => Promise<void>;
@@ -33,20 +35,13 @@ interface PreferencesModalProps {
   onOpenAuth: () => void;
 }
 
-const THEMES: { id: ThemeAccent; label: string; swatch: string }[] = [
-  { id: "crimson", label: "Carmesí Editorial", swatch: "#b81d5b" },
-  { id: "violet", label: "Violeta Archivo", swatch: "#6e27a8" },
-  { id: "teal", label: "Turquesa Archivo", swatch: "#0f6f8a" },
-  { id: "amber", label: "Ámbar Vintage", swatch: "#b45309" },
-  { id: "slate", label: "Grafito", swatch: "#334155" },
-];
-
 export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   open,
   user,
   preferences,
   availableBrands,
   saving,
+  onPreviewTheme,
   onClose,
   onSave,
   onSyncLocalToCloud,
@@ -61,9 +56,15 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
   if (!open) return null;
 
+  const handleClose = () => {
+    onPreviewTheme?.(null);
+    onClose();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSave(draft);
+    onPreviewTheme?.(null);
     onClose();
   };
 
@@ -74,7 +75,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       aria-modal="true"
       aria-label="Perfil y preferencias"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div className="account-modal-shell prefs-modal-shell">
@@ -96,7 +97,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             type="button"
             className="close-modal"
             aria-label="Cerrar preferencias"
-            onClick={onClose}
+            onClick={handleClose}
           >
             <X size={18} />
           </button>
@@ -126,25 +127,17 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <div className="auth-field">
             <label>
               <Palette size={13} style={{ verticalAlign: "-2px" }} /> Tema visual
+              <span className="kbd-hint" style={{ marginLeft: 6, fontWeight: 400 }}>
+                (vista previa en vivo)
+              </span>
             </label>
-            <div className="theme-picker-grid">
-              {THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`theme-option ${
-                    draft.themeAccent === t.id ? "active" : ""
-                  }`}
-                  style={{ "--swatch": t.swatch } as React.CSSProperties}
-                  onClick={() =>
-                    setDraft((p) => ({ ...p, themeAccent: t.id }))
-                  }
-                >
-                  <span className="theme-dot" />
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </div>
+            <ThemeSelector
+              value={draft.themeAccent}
+              onSelect={(id) => {
+                setDraft((p) => ({ ...p, themeAccent: id }));
+                onPreviewTheme?.(id);
+              }}
+            />
           </div>
 
           <div className="prefs-two-cols">
@@ -296,7 +289,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     className="btn btn-danger-outline btn-sm"
                     onClick={() => {
                       void onSignOut();
-                      onClose();
+                      handleClose();
                     }}
                   >
                     <LogOut size={14} /> Cerrar sesión
@@ -307,7 +300,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   type="button"
                   className="btn btn-cyan btn-sm"
                   onClick={() => {
-                    onClose();
+                    handleClose();
                     onOpenAuth();
                   }}
                 >

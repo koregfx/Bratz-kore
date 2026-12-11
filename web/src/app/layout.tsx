@@ -68,8 +68,16 @@ export default function RootLayout({
   return (
     <html
       lang="es"
+      suppressHydrationWarning
       className={`${newsreader.variable} ${dmSans.variable} ${ibmMono.variable}`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var r=localStorage.getItem("dolls_registry_prefs_v1");if(!r)return;var p=JSON.parse(r);var t=(p&&typeof p.themeAccent==="string"?p.themeAccent:"").trim().toLowerCase();var m={bratz:"crimson",monster:"violet",neon:"teal"};t=m[t]||t;var v=["crimson","y2k-pink","violet","teal","matcha","amber","slate","obsidian","monster-night","cyber-teal"];if(v.indexOf(t)!==-1){document.documentElement.dataset.theme=t;}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body>{children}</body>
     </html>
   );
