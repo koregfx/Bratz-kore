@@ -3,47 +3,66 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
+  ArrowUp,
+  CalendarDays,
   Camera,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   CloudOff,
   Compass,
-  Download,
   Filter,
-  LogIn,
+  FolderPlus,
+  Heart,
+  Menu,
   Search,
-  Settings,
   Shield,
-  Shuffle,
   SlidersHorizontal,
   Sparkles,
+  Store,
   Target,
-  Upload,
   User,
   X,
 } from "lucide-react";
 import type {
+  AppSection,
   AuthUserSummary,
   CatalogData,
   CatalogImage,
   CatalogOverrideRecord,
+  CollectionDefinition,
   CollectionGoal,
+  CollectionPack,
   CustomDollRecord,
+  DisplayStatus,
   DollItem,
   FiltersState,
+  MergeMode,
+  MonthlyPurchaseRecord,
+  OwnShopState,
+  RfidPaymentMethod,
+  ShopPurchaseItem,
+  ShopTransaction,
   SortMode,
   StatusFilter,
+  StoredCollectionPack,
+  ThemeAccent,
   UserCollectionState,
   UserPhotoRecord,
   UserPreferences,
+  VariantDisplayMode,
   ViewMode,
+  WishlistItemMeta,
 } from "@/types";
 import {
   computeGoalProgress,
+  createDefaultGoals,
   DEFAULT_PREFERENCES,
   getBrandColor,
   getCharColor,
   getGoalTypeLabel,
   hasLocalProgress,
+  hasPersistedUserState,
   isCollectorItem,
   loadLocalPreferences,
   loadUserState,
@@ -54,6 +73,21 @@ import {
   STORAGE_KEY,
 } from "@/utils/catalog";
 import {
+  mergeCatalogSources,
+  sortGenerationsGeneric,
+} from "@/utils/collections";
+import {
+  deleteImportedCollection,
+  loadDisabledCollectionIds,
+  loadImportedCollections,
+  loadStaticCatalogSources,
+  saveDisabledCollectionIds,
+  saveImportedCollection,
+  setImportedCollectionEnabled,
+  updateImportedCollectionMeta,
+} from "@/utils/collectionStore";
+import {
+  blobToDataUrl,
   deleteUserPhoto,
   loadAllUserPhotos,
   processUploadedPhoto,
@@ -65,29 +99,48 @@ import {
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   deleteCustomDollFromCloud,
+  deletePurchaseFromCloud,
   deleteUserPhotoFromCloud,
   loadCloudWorkspace,
   pushFullStateToCloud,
+  saveMonthlyBudgetInCloud,
   saveUserProfile,
   syncGoalsToCloud,
   updateUserPhotoCaptionInCloud,
-  uploadPhotoBlobToStorage,
   uploadUserPhotoToCloud,
   upsertCustomDollInCloud,
   upsertDollStateInCloud,
+  upsertDollStatesBatchInCloud,
+  upsertPurchaseInCloud,
+  upsertShopStateInCloud,
+  type CloudResult,
 } from "@/lib/supabase/cloudStore";
 import {
-  deleteCustomDollAction,
-  deleteUserPhotoAction,
-  loadWorkspaceAction,
-  pushFullStateAction,
-  registerUserPhotoAction,
-  savePreferencesAction,
-  syncGoalsAction,
-  updatePhotoCaptionAction,
-  upsertCustomDollAction,
-  upsertDollStateAction,
-} from "@/app/actions/collection";
+  applyDailyPointsClaim,
+  clearPendingRfidCheckout,
+  computeDailyClaimInfo,
+  executeShopPurchase,
+  formatPoints,
+  generateCardToken,
+  getDollDisplayStatus,
+  getEffectiveDollPrice,
+  getLocalDateKey,
+  loadPendingRfidCheckout,
+  MAX_SHOP_TRANSACTIONS,
+  normalizeRfidUid,
+} from "@/utils/shop";
+import {
+  formatCurrency,
+  getMonthKeyFromDate,
+  sortPurchasesNewestFirst,
+} from "@/utils/purchases";
+import { AddPurchaseModal } from "@/components/AddPurchaseModal";
+import { CollectionManagerView } from "@/components/CollectionManagerView";
+import { MonthlyPurchasesView } from "@/components/MonthlyPurchasesView";
+import { RfidCheckoutModal } from "@/components/RfidCheckoutModal";
+import { ShopSettingsModal } from "@/components/ShopSettingsModal";
+import { ShopView } from "@/components/ShopView";
+import { WishlistView } from "@/components/WishlistView";
 import { DollCard } from "@/components/DollCard";
 import { DetailModal } from "@/components/DetailModal";
 import { GoalModal } from "@/components/GoalModal";
@@ -95,6 +148,7 @@ import { CompareModal } from "@/components/CompareModal";
 import { UploadPhotosModal } from "@/components/UploadPhotosModal";
 import {
   applyCatalogOverrides,
+  collectAvailableProviders,
   loadLocalOverrides,
   saveLocalOverrides,
 } from "@/utils/overrides";
@@ -107,28 +161,27 @@ import {
 } from "@/app/actions/admin";
 import { AdminModal } from "@/components/AdminModal";
 import { AuthModal } from "@/components/AuthModal";
+import {
+  CollectionsModal,
+  type CollectionsTab,
+} from "@/components/CollectionsModal";
+import { FiltersSheet } from "@/components/FiltersSheet";
 import { PreferencesModal } from "@/components/PreferencesModal";
+import { PwaOverlays, PwaStatusBars } from "@/components/PwaManager";
+import { ToolsSheet } from "@/components/ToolsSheet";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
+import { triggerLightHaptic } from "@/utils/haptics";
 
 const PAGE_SIZE = 72;
 
 const EMPTY_CATALOG: CatalogData = {
-  title: "BRATZ & MONSTER HIGH ARCHIVE",
-  eyebrow: "✦ REGISTRO DE COLECCIONES · NEXT.JS + SUPABASE",
+  title: "COLLECTOR ARCHIVE",
+  eyebrow: "✦ ARCHIVO DE COLECCIONES · NEXT.JS + SUPABASE",
   mode: "remote",
   storageKey: STORAGE_KEY,
   generatedAt: "",
-  brands: ["Bratz", "Monster High"],
-  coreCharacters: [
-    "Cloe",
-    "Jade",
-    "Sasha",
-    "Yasmin",
-    "Draculaura",
-    "Frankie Stein",
-    "Clawdeen Wolf",
-    "Lagoona Blue",
-    "Cleo de Nile",
-  ],
+  brands: [],
+  coreCharacters: [],
   totalDolls: 0,
   totalImages: 0,
   items: [],
@@ -137,26 +190,29 @@ const EMPTY_CATALOG: CatalogData = {
 interface ArchiveAppProps {
   initialUser: AuthUserSummary | null;
   supabaseConfigured: boolean;
-  prismaConfigured: boolean;
   initialOverrides: Record<string, CatalogOverrideRecord>;
 }
 
 export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   initialUser,
   supabaseConfigured,
-  prismaConfigured,
   initialOverrides,
 }) => {
   const [catalog, setCatalog] = useState<CatalogData>(EMPTY_CATALOG);
+  const [extraStaticPacks, setExtraStaticPacks] = useState<CollectionPack[]>([]);
+  const [importedPacks, setImportedPacks] = useState<StoredCollectionPack[]>([]);
+  const [disabledCollectionIds, setDisabledCollectionIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [overrides, setOverrides] =
     useState<Record<string, CatalogOverrideRecord>>(initialOverrides);
 
   const [user, setUser] = useState<AuthUserSummary | null>(initialUser);
-  const [syncState, setSyncState] = useState<"local" | "syncing" | "synced">(
-    initialUser ? "syncing" : "local",
-  );
+  const [syncState, setSyncState] = useState<
+    "local" | "syncing" | "synced" | "error"
+  >(initialUser ? "syncing" : "local");
   const [preferences, setPreferences] = useState<UserPreferences>(
     DEFAULT_PREFERENCES,
   );
@@ -192,10 +248,31 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [collectionsModalOpen, setCollectionsModalOpen] = useState(false);
+  const [collectionsInitialTab, setCollectionsInitialTab] =
+    useState<CollectionsTab>("library");
+  const [filtersSheetOpen, setFiltersSheetOpen] = useState(false);
+  const [toolsSheetOpen, setToolsSheetOpen] = useState(false);
+  const [statsAccordionOpen, setStatsAccordionOpen] = useState(false);
+  const [section, setSection] = useState<AppSection>("catalog");
+  const [shopSettingsOpen, setShopSettingsOpen] = useState(false);
+  const [checkoutItems, setCheckoutItems] = useState<ShopPurchaseItem[] | null>(
+    null,
+  );
+  const [autoReceiptTx, setAutoReceiptTx] = useState<ShopTransaction | null>(
+    null,
+  );
+  const [cartIds, setCartIds] = useState<string[]>([]);
+  const [purchaseModalState, setPurchaseModalState] = useState<{
+    open: boolean;
+    editing?: MonthlyPurchaseRecord | null;
+    prefillDoll?: DollItem | null;
+    prefillPrice?: number | null;
+    defaultDate?: string;
+  }>({ open: false });
   const [adminTargetDollId, setAdminTargetDollId] = useState<string | null>(
     null,
   );
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [comparePhotoIndex, setComparePhotoIndex] = useState<
     Record<string, number>
@@ -203,6 +280,9 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [compareOpen, setCompareOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const [toastVisible, setToastVisible] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  const pwa = usePwaInstall();
 
   const toastTimerRef = useRef<number | null>(null);
   const noteTimersRef = useRef<Map<string, number>>(new Map());
@@ -210,10 +290,22 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const searchRef = useRef<HTMLInputElement | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const modalHistoryPushedRef = useRef(false);
+  const ignoringPopRef = useRef(false);
   const userStateRef = useRef(userState);
   userStateRef.current = userState;
+  const userPhotosRef = useRef(userPhotos);
+  userPhotosRef.current = userPhotos;
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
+  const pendingSyncsRef = useRef(0);
+  const hydratedUserIdRef = useRef<string | null>(null);
+  const initialUserRef = useRef<AuthUserSummary | null>(initialUser);
+  const hasPersistedGuestStateRef = useRef(false);
+  const userMutatedGoalsRef = useRef(false);
+  const handledTapParamRef = useRef(false);
 
-  const storageKey = catalog.storageKey || STORAGE_KEY;
+  const storageKey = STORAGE_KEY;
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -236,23 +328,19 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     }));
   }, []);
 
-  // 1. Load static catalog JSON from /catalogo_colecciones.json
+  // 1. Load static catalog sources (/catalogo_colecciones.json + /collections/index.json) and browser-imported collections
   useEffect(() => {
     let active = true;
-    fetch("/catalogo_colecciones.json")
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<CatalogData>;
-      })
-      .then((data) => {
+    Promise.all([loadStaticCatalogSources(), loadImportedCollections()])
+      .then(([{ baseCatalog, extraStaticPacks: staticPacks }, storedPacks]) => {
         if (!active) return;
         setCatalog({
           ...EMPTY_CATALOG,
-          ...data,
-          eyebrow: prismaConfigured
-            ? "✦ REGISTRO DE COLECCIONES · NEXT.JS + PRISMA 8 + SUPABASE"
-            : "✦ REGISTRO DE COLECCIONES · NEXT.JS + SUPABASE POSTGRES",
+          ...baseCatalog,
+          eyebrow: "✦ ARCHIVO DE COLECCIONES · NEXT.JS + SUPABASE",
         });
+        setExtraStaticPacks(staticPacks);
+        setImportedPacks(storedPacks);
         setCatalogLoading(false);
       })
       .catch((err) => {
@@ -267,10 +355,13 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     };
   }, []);
 
-  // 2. Hydrate local guest state & preferences on client mount
+  // 2. Hydrate local guest state & preferences on client mount, and surface auth errors cleanly
   useEffect(() => {
     const localPrefs = loadLocalPreferences();
     applyPreferencesToView(localPrefs);
+
+    setDisabledCollectionIds(new Set(loadDisabledCollectionIds()));
+    hasPersistedGuestStateRef.current = hasPersistedUserState(STORAGE_KEY);
 
     if (!supabaseConfigured) {
       const localOv = loadLocalOverrides();
@@ -279,45 +370,128 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       }
     }
 
-    if (!initialUser) {
+    if (!initialUserRef.current) {
       const localState = loadUserState(
         EMPTY_CATALOG.coreCharacters,
         STORAGE_KEY,
         EMPTY_CATALOG.brands,
       );
+      userStateRef.current = localState;
       setUserState(localState);
       void loadAllUserPhotos().then((photos) => {
+        userPhotosRef.current = photos;
         setUserPhotos(photos);
       });
     }
-    setHydratedLocal(true);
-  }, [initialUser, applyPreferencesToView]);
 
-  // 3. Hydrate cloud data whenever a user is authenticated (Prisma 8 Server Actions first)
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      let mutatedUrl = false;
+      if (url.searchParams.has("auth_error")) {
+        showToast("No se pudo completar el inicio de sesión en Supabase");
+        url.searchParams.delete("auth_error");
+        mutatedUrl = true;
+      }
+
+      const shortcutSection = url.searchParams.get("section");
+      if (
+        shortcutSection === "catalog" ||
+        shortcutSection === "collection" ||
+        shortcutSection === "wishlist" ||
+        shortcutSection === "purchases" ||
+        shortcutSection === "shop"
+      ) {
+        setSection(shortcutSection);
+        url.searchParams.delete("section");
+        mutatedUrl = true;
+      }
+
+      const shortcutAction = url.searchParams.get("action");
+      if (shortcutAction === "upload") {
+        setUploadModalOpen(true);
+        url.searchParams.delete("action");
+        mutatedUrl = true;
+      } else if (shortcutAction === "purchase") {
+        setSection("purchases");
+        setPurchaseModalState({ open: true });
+        url.searchParams.delete("action");
+        mutatedUrl = true;
+      }
+
+      if (url.searchParams.has("source")) {
+        url.searchParams.delete("source");
+        mutatedUrl = true;
+      }
+
+      if (mutatedUrl) {
+        window.history.replaceState(
+          window.history.state,
+          "",
+          `${url.pathname}${url.search}${url.hash}`,
+        );
+      }
+    }
+
+    setHydratedLocal(true);
+  }, [supabaseConfigured, applyPreferencesToView, showToast]);
+
+  const runCloudSync = useCallback(
+    async <T,>(
+      task: () => Promise<CloudResult<T>>,
+      errorPrefix: string,
+    ): Promise<CloudResult<T>> => {
+      pendingSyncsRef.current += 1;
+      setSyncState("syncing");
+      try {
+        const res = await task();
+        pendingSyncsRef.current = Math.max(0, pendingSyncsRef.current - 1);
+        if (!res.ok) {
+          setSyncState("error");
+          showToast(`${errorPrefix}: ${res.error}`);
+          return res;
+        }
+        if (pendingSyncsRef.current === 0) {
+          setSyncState("synced");
+        }
+        return res;
+      } catch (err) {
+        pendingSyncsRef.current = Math.max(0, pendingSyncsRef.current - 1);
+        setSyncState("error");
+        const msg = String(err);
+        showToast(`${errorPrefix}: ${msg}`);
+        return { ok: false, error: msg };
+      }
+    },
+    [showToast],
+  );
+
+  // 3. Hydrate cloud data whenever a user is authenticated (pure Supabase)
   const hydrateFromCloud = useCallback(
     async (authUser: AuthUserSummary) => {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) return;
+      hydratedUserIdRef.current = authUser.id;
       setSyncState("syncing");
       try {
-        let result = null;
-        if (prismaConfigured) {
-          const actionRes = await loadWorkspaceAction(
-            EMPTY_CATALOG.coreCharacters,
-            EMPTY_CATALOG.brands,
-          );
-          if (actionRes.ok) {
-            result = actionRes.data;
-          }
-        }
+        const res = await loadCloudWorkspace(
+          supabase,
+          authUser.id,
+          EMPTY_CATALOG.coreCharacters,
+          EMPTY_CATALOG.brands,
+        );
 
-        if (!result) {
-          result = await loadCloudWorkspace(
-            supabase,
-            authUser.id,
+        if (!res.ok) {
+          hydratedUserIdRef.current = null;
+          setSyncState("error");
+          const fallbackState = loadUserState(
             EMPTY_CATALOG.coreCharacters,
+            STORAGE_KEY,
             EMPTY_CATALOG.brands,
           );
+          userStateRef.current = fallbackState;
+          setUserState(fallbackState);
+          showToast(`No se pudo cargar la nube (${res.error}); usando modo local`);
+          return;
         }
 
         const localState = loadUserState(
@@ -326,51 +500,83 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           EMPTY_CATALOG.brands,
         );
 
-        // If brand-new cloud account and user already had local items, migrate automatically!
-        if (!result.hasCloudData && hasLocalProgress(localState)) {
-          const pushed = prismaConfigured
-            ? (await pushFullStateAction(localState)).ok
-            : false;
-          if (!pushed) {
-            await pushFullStateToCloud(supabase, authUser.id, localState);
+        // If brand-new cloud account and user already had local items, migrate automatically
+        if (!res.data.hasCloudData && hasLocalProgress(localState)) {
+          const pushed = await pushFullStateToCloud(
+            supabase,
+            authUser.id,
+            localState,
+          );
+          if (pushed.ok) {
+            userStateRef.current = localState;
+            setUserState(localState);
+            showToast("Tu colección local se ha migrado a Supabase ☁️");
+          } else {
+            userStateRef.current = res.data.collection;
+            setUserState(res.data.collection);
+            setSyncState("error");
+            showToast(`No se pudo migrar tu colección local: ${pushed.error}`);
           }
-          setUserState(localState);
-          showToast("Tu colección local se ha migrado a PostgreSQL ☁️");
         } else {
-          setUserState(result.collection);
+          userStateRef.current = res.data.collection;
+          setUserState(res.data.collection);
         }
 
-        setUserPhotos(result.photos);
-        applyPreferencesToView(result.preferences);
-        setSyncState("synced");
-      } catch {
-        setSyncState("local");
-        showToast("No se pudo conectar con la base de datos; usando modo local");
+        userPhotosRef.current = res.data.photos;
+        setUserPhotos(res.data.photos);
+        const localPrefs = loadLocalPreferences();
+        applyPreferencesToView({
+          ...res.data.preferences,
+          variantDisplayMode: localPrefs.variantDisplayMode,
+        });
+        if (pendingSyncsRef.current === 0) {
+          setSyncState((prev) => (prev === "error" ? "error" : "synced"));
+        }
+      } catch (err) {
+        hydratedUserIdRef.current = null;
+        setSyncState("error");
+        showToast(`Error conectando con Supabase (${String(err)})`);
       }
     },
-    [prismaConfigured, applyPreferencesToView, showToast],
+    [applyPreferencesToView, showToast],
   );
 
-  // 4. Listen to Supabase Auth state changes
+  // 4. Listen to Supabase Auth state changes (single initial hydration)
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
 
     let active = true;
 
+    const resolveUserAndHydrate = async (
+      authUser: { id: string; email?: string },
+      forceHydrate = false,
+    ) => {
+      let isAdmin = false;
+      if (initialUserRef.current?.id === authUser.id) {
+        isAdmin = Boolean(initialUserRef.current.isAdmin);
+      } else {
+        const res = await checkMyAdminStatusAction();
+        isAdmin = res.isAdmin;
+      }
+      if (!active) return;
+      const summary: AuthUserSummary = {
+        id: authUser.id,
+        email: authUser.email || "",
+        isAdmin,
+      };
+      setUser(summary);
+      if (forceHydrate || hydratedUserIdRef.current !== summary.id) {
+        void hydrateFromCloud(summary);
+      }
+    };
+
     void supabase.auth.getUser().then(async ({ data }) => {
       if (!active) return;
       if (data.user) {
-        const { isAdmin } = await checkMyAdminStatusAction();
-        if (!active) return;
-        const summary: AuthUserSummary = {
-          id: data.user.id,
-          email: data.user.email || "",
-          isAdmin,
-        };
-        setUser(summary);
-        void hydrateFromCloud(summary);
+        await resolveUserAndHydrate(data.user, false);
       } else {
+        hydratedUserIdRef.current = null;
         setUser(null);
         setSyncState("local");
       }
@@ -378,20 +584,19 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
-      if (session?.user) {
-        void checkMyAdminStatusAction().then(({ isAdmin }) => {
-          if (!active) return;
-          const summary: AuthUserSummary = {
-            id: session.user.id,
-            email: session.user.email || "",
-            isAdmin,
-          };
-          setUser(summary);
-          void hydrateFromCloud(summary);
-        });
-      } else {
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
+        return;
+      }
+      if (event === "SIGNED_OUT" || !session?.user) {
+        hydratedUserIdRef.current = null;
+        pendingSyncsRef.current = 0;
+        initialUserRef.current = null;
+        for (const t of noteTimersRef.current.values()) window.clearTimeout(t);
+        noteTimersRef.current.clear();
+        for (const t of captionTimersRef.current.values()) window.clearTimeout(t);
+        captionTimersRef.current.clear();
         setUser(null);
         setSyncState("local");
         const localState = loadUserState(
@@ -399,9 +604,21 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           STORAGE_KEY,
           EMPTY_CATALOG.brands,
         );
+        userStateRef.current = localState;
         setUserState(localState);
-        void loadAllUserPhotos().then(setUserPhotos);
+        void loadAllUserPhotos().then((photos) => {
+          userPhotosRef.current = photos;
+          setUserPhotos(photos);
+        });
+        return;
       }
+      if (
+        event === "SIGNED_IN" &&
+        hydratedUserIdRef.current === session.user.id
+      ) {
+        return;
+      }
+      void resolveUserAndHydrate(session.user, event === "USER_UPDATED");
     });
 
     return () => {
@@ -413,33 +630,163 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   // Persist local backup in localStorage when guest
   useEffect(() => {
     if (!hydratedLocal || user) return;
+    if (catalogLoading && !hasPersistedGuestStateRef.current) return;
     saveUserState(userState, storageKey);
-  }, [userState, storageKey, hydratedLocal, user]);
+  }, [userState, storageKey, hydratedLocal, user, catalogLoading]);
 
-  // Body scroll lock when any modal is open
-  useEffect(() => {
-    const anyModal = Boolean(
-      activeDoll ||
-        goalModalOpen ||
-        compareOpen ||
-        uploadModalOpen ||
-        authModalOpen ||
-        prefsModalOpen ||
-        adminModalOpen,
-    );
-    document.body.style.overflow = anyModal ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
+  const anyOverlayOpen = Boolean(
+    activeDoll ||
+      goalModalOpen ||
+      compareOpen ||
+      uploadModalOpen ||
+      authModalOpen ||
+      prefsModalOpen ||
+      adminModalOpen ||
+      collectionsModalOpen ||
+      filtersSheetOpen ||
+      toolsSheetOpen ||
+      shopSettingsOpen ||
+      checkoutItems ||
+      purchaseModalState.open ||
+      pwa.iosGuideOpen,
+  );
+
+  const closeTopmostOverlay = useCallback((): boolean => {
+    if (checkoutItems) {
+      setCheckoutItems(null);
+      setAutoReceiptTx(null);
+      return true;
+    }
+    if (purchaseModalState.open) {
+      setPurchaseModalState({ open: false });
+      return true;
+    }
+    if (shopSettingsOpen) {
+      setShopSettingsOpen(false);
+      return true;
+    }
+    if (filtersSheetOpen) {
+      setFiltersSheetOpen(false);
+      return true;
+    }
+    if (toolsSheetOpen) {
+      setToolsSheetOpen(false);
+      return true;
+    }
+    if (collectionsModalOpen) {
+      setCollectionsModalOpen(false);
+      return true;
+    }
+    if (adminModalOpen) {
+      setAdminModalOpen(false);
+      return true;
+    }
+    if (prefsModalOpen) {
+      setPrefsModalOpen(false);
+      return true;
+    }
+    if (authModalOpen) {
+      setAuthModalOpen(false);
+      return true;
+    }
+    if (compareOpen) {
+      setCompareOpen(false);
+      return true;
+    }
+    if (uploadModalOpen) {
+      setUploadModalOpen(false);
+      return true;
+    }
+    if (goalModalOpen) {
+      setGoalModalOpen(false);
+      return true;
+    }
+    if (activeDoll) {
+      setActiveDoll(null);
+      return true;
+    }
+    if (pwa.iosGuideOpen) {
+      pwa.setIosGuideOpen(false);
+      return true;
+    }
+    return false;
   }, [
-    activeDoll,
-    goalModalOpen,
+    checkoutItems,
+    purchaseModalState.open,
+    shopSettingsOpen,
+    filtersSheetOpen,
+    toolsSheetOpen,
+    collectionsModalOpen,
+    adminModalOpen,
+    prefsModalOpen,
+    authModalOpen,
     compareOpen,
     uploadModalOpen,
-    authModalOpen,
-    prefsModalOpen,
-    adminModalOpen,
+    goalModalOpen,
+    activeDoll,
+    pwa.iosGuideOpen,
+    pwa.setIosGuideOpen,
   ]);
+
+  const anyOverlayOpenRef = useRef(anyOverlayOpen);
+  anyOverlayOpenRef.current = anyOverlayOpen;
+  const closeTopmostOverlayRef = useRef(closeTopmostOverlay);
+  closeTopmostOverlayRef.current = closeTopmostOverlay;
+
+  // Body & root scroll lock when any modal or sheet is open
+  useEffect(() => {
+    document.documentElement.style.overflow = anyOverlayOpen ? "hidden" : "";
+    document.body.style.overflow = anyOverlayOpen ? "hidden" : "";
+    return () => {
+      document.documentElement.style.overflow = "";
+      document.body.style.overflow = "";
+    };
+  }, [anyOverlayOpen]);
+
+  // Mobile hardware/gesture Back button integration for open modals & sheets
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (anyOverlayOpen && !modalHistoryPushedRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), collectorModal: true },
+        "",
+        window.location.href,
+      );
+      modalHistoryPushedRef.current = true;
+    } else if (!anyOverlayOpen && modalHistoryPushedRef.current) {
+      modalHistoryPushedRef.current = false;
+      const st = window.history.state as { collectorModal?: boolean } | null;
+      if (st?.collectorModal) {
+        ignoringPopRef.current = true;
+        window.history.back();
+      }
+    }
+  }, [anyOverlayOpen]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopState = () => {
+      if (ignoringPopRef.current) {
+        ignoringPopRef.current = false;
+        return;
+      }
+      modalHistoryPushedRef.current = false;
+      if (anyOverlayOpenRef.current) {
+        closeTopmostOverlayRef.current();
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  // Show floating scroll-to-top FAB after deep scrolling
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onScroll = () => setShowScrollTop(window.scrollY > 650);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   // Global keyboard shortcuts (Escape & /)
   useEffect(() => {
@@ -448,26 +795,15 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 
       if (e.key === "Escape") {
-        if (adminModalOpen) setAdminModalOpen(false);
-        else if (prefsModalOpen) setPrefsModalOpen(false);
-        else if (authModalOpen) setAuthModalOpen(false);
-        else if (compareOpen) setCompareOpen(false);
-        else if (uploadModalOpen) setUploadModalOpen(false);
-        else if (goalModalOpen) setGoalModalOpen(false);
-        else if (activeDoll) setActiveDoll(null);
+        if (closeTopmostOverlay()) return;
         return;
       }
 
       if (
         !inField &&
+        section === "catalog" &&
         e.key === "/" &&
-        !activeDoll &&
-        !goalModalOpen &&
-        !compareOpen &&
-        !uploadModalOpen &&
-        !authModalOpen &&
-        !prefsModalOpen &&
-        !adminModalOpen
+        !anyOverlayOpen
       ) {
         e.preventDefault();
         searchRef.current?.focus();
@@ -475,66 +811,62 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [
-    activeDoll,
-    goalModalOpen,
-    compareOpen,
-    uploadModalOpen,
-    authModalOpen,
-    prefsModalOpen,
-    adminModalOpen,
-  ]);
+  }, [section, anyOverlayOpen, closeTopmostOverlay]);
 
-  // Cloud sync helper for single doll state (Prisma 8 Server Action -> fallback)
+  // Cloud sync helper for single doll state
   const syncSingleDoll = useCallback(
     (dollId: string, nextState: UserCollectionState) => {
       if (!user) return;
-      setSyncState("syncing");
-      void (async () => {
-        if (prismaConfigured) {
-          const res = await upsertDollStateAction(dollId, {
-            owned: Boolean(nextState.owned[dollId]),
-            wish: Boolean(nextState.wish[dollId]),
-            fav: Boolean(nextState.fav[dollId]),
-            note: nextState.notes[dollId] || "",
-            customCoverPhotoId: nextState.customCovers[dollId] || null,
-          });
-          if (res.ok) {
-            setSyncState("synced");
-            return;
-          }
-        }
-        const supabase = getSupabaseBrowserClient();
-        if (supabase) {
-          await upsertDollStateInCloud(supabase, user.id, dollId, nextState);
-        }
-        setSyncState("synced");
-      })();
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) return;
+      void runCloudSync(
+        () => upsertDollStateInCloud(supabase, user.id, dollId, nextState),
+        "Error guardando estado",
+      );
     },
-    [user, prismaConfigured],
+    [user, runCloudSync],
   );
 
-  // Cloud sync helper for goals (Prisma 8 Server Action -> fallback)
+  // Cloud sync helper for bulk doll states
+  const syncDollStatesBatch = useCallback(
+    (dollIds: string[], nextState: UserCollectionState) => {
+      if (!user || !dollIds.length) return;
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) return;
+      void runCloudSync(
+        () => upsertDollStatesBatchInCloud(supabase, user.id, dollIds, nextState),
+        "Error guardando lote",
+      );
+    },
+    [user, runCloudSync],
+  );
+
+  // Cloud sync helper for personal shop state
+  const syncShopState = useCallback(
+    (nextShop: OwnShopState) => {
+      if (!user) return;
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) return;
+      void runCloudSync(
+        () => upsertShopStateInCloud(supabase, user.id, nextShop),
+        "Error guardando tienda",
+      );
+    },
+    [user, runCloudSync],
+  );
+
+  // Cloud sync helper for goals
   const syncGoals = useCallback(
     (goals: CollectionGoal[], activeGoalId: string) => {
       if (!user) return;
-      setSyncState("syncing");
-      void (async () => {
-        if (prismaConfigured) {
-          const res = await syncGoalsAction(goals, activeGoalId);
-          if (res.ok) {
-            setSyncState("synced");
-            return;
-          }
-        }
-        const supabase = getSupabaseBrowserClient();
-        if (supabase) {
-          await syncGoalsToCloud(supabase, user.id, goals, activeGoalId);
-        }
-        setSyncState("synced");
-      })();
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) return;
+      void runCloudSync(
+        () => syncGoalsToCloud(supabase, user.id, goals, activeGoalId),
+        "Error guardando objetivos",
+      );
     },
-    [user, prismaConfigured],
+    [user, runCloudSync],
   );
 
   // Index user photos by dollId
@@ -548,10 +880,73 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     return map;
   }, [userPhotos]);
 
+  // Merge base catalog + extra static packs + browser-imported packs
+  const mergedCatalog = useMemo(
+    () =>
+      mergeCatalogSources({
+        baseCatalog: catalog,
+        extraStaticPacks,
+        importedPacks,
+        disabledCollectionIds,
+      }),
+    [catalog, extraStaticPacks, importedPacks, disabledCollectionIds],
+  );
+
+  const {
+    allCollections,
+    activeCollections,
+    collectionsByName,
+    allItemsByCollectionId,
+    items: baseCatalogItems,
+    coreCharacters: mergedCoreCharacters,
+    brands: mergedBrands,
+    itemCountsByCollectionId,
+    imageCountsByCollectionId,
+  } = mergedCatalog;
+
+  // Upgrade initial default goals once collections finish loading (if untouched)
+  useEffect(() => {
+    if (catalogLoading || userMutatedGoalsRef.current) return;
+    if (activeCollections.length === 0) return;
+    const prev = userStateRef.current;
+    const isBareEmptyDefaults =
+      prev.goals.length <= 3 &&
+      prev.goals.every(
+        (g) =>
+          g.id === "goal-all" ||
+          g.id === "goal-collector" ||
+          g.id === "goal-custom",
+      );
+    if (!isBareEmptyDefaults) return;
+    if (hasPersistedGuestStateRef.current && !user) return;
+    const upgradedGoals = createDefaultGoals(
+      mergedCoreCharacters,
+      mergedBrands,
+      baseCatalogItems,
+      activeCollections,
+    );
+    const nextActiveId = upgradedGoals.some((g) => g.id === prev.activeGoalId)
+      ? prev.activeGoalId
+      : upgradedGoals[0].id;
+    const next = { ...prev, goals: upgradedGoals, activeGoalId: nextActiveId };
+    userStateRef.current = next;
+    setUserState(next);
+  }, [
+    catalogLoading,
+    user,
+    activeCollections,
+    mergedCoreCharacters,
+    mergedBrands,
+    baseCatalogItems,
+  ]);
+
   // Apply admin catalog overrides (edits, merges, variants, extra images, providers)
   const curatedCatalogItems = useMemo(
-    () => applyCatalogOverrides(catalog.items, overrides),
-    [catalog.items, overrides],
+    () =>
+      applyCatalogOverrides(baseCatalogItems, overrides, {
+        variantDisplayMode: preferences.variantDisplayMode,
+      }),
+    [baseCatalogItems, overrides, preferences.variantDisplayMode],
   );
 
   // Merge catalog items + custom dolls + user uploaded photos & custom covers
@@ -646,15 +1041,17 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         bMap.set(item.brand, (bMap.get(item.brand) || 0) + 1);
       }
     }
-    const ordered =
-      catalog.brands && catalog.brands.length
-        ? catalog.brands.filter((b) => bMap.has(b))
-        : [...bMap.keys()].sort((a, b) => a.localeCompare(b, "es"));
+    const ordered = mergedBrands.filter((b) => bMap.has(b));
     for (const b of bMap.keys()) {
       if (!ordered.includes(b)) ordered.push(b);
     }
     return { brandCounts: bMap, availableBrands: ordered };
-  }, [items, catalog.brands]);
+  }, [items, mergedBrands]);
+
+  const availableProviders = useMemo(
+    () => collectAvailableProviders(items),
+    [items],
+  );
 
   const hasMultiBrand = availableBrands.length > 1;
 
@@ -694,7 +1091,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         yMap.set(yStr, (yMap.get(yStr) || 0) + 1);
       }
     }
-    const core = catalog.coreCharacters;
+    const core = mergedCoreCharacters;
     const sChars = [...cMap.keys()].sort((a, b) => {
       const ai = core.indexOf(a);
       const bi = core.indexOf(b);
@@ -707,24 +1104,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     const sProviders = [...pMap.keys()].sort(
       (a, b) => (pMap.get(b) || 0) - (pMap.get(a) || 0) || a.localeCompare(b, "es"),
     );
-    const genOrder = [
-      "G1",
-      "G2",
-      "G3",
-      "Collector",
-      "Skullector",
-      "Bratz (2001–2009)",
-      "Bratz (2010–2016)",
-      "Bratz (2021–2026)",
-    ];
-    const sGens = [...gMap.keys()].sort((a, b) => {
-      const ai = genOrder.indexOf(a);
-      const bi = genOrder.indexOf(b);
-      if (ai !== -1 && bi !== -1) return ai - bi;
-      if (ai !== -1) return -1;
-      if (bi !== -1) return 1;
-      return a.localeCompare(b, "es");
-    });
+    const sGens = sortGenerationsGeneric([...gMap.keys()], activeCollections);
     const sYears = [...yMap.keys()].sort((a, b) => Number(b) - Number(a));
     return {
       charCounts: cMap,
@@ -738,7 +1118,24 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       sortedGens: sGens,
       sortedYears: sYears,
     };
-  }, [brandScopedItems, catalog.coreCharacters]);
+  }, [brandScopedItems, mergedCoreCharacters, activeCollections]);
+
+  const quickCoreCharacters = useMemo(() => {
+    if (filters.brand !== "all") {
+      const colCore = collectionsByName.get(filters.brand)?.coreCharacters || [];
+      const matching = colCore.filter((c) => charCounts.has(c));
+      if (matching.length > 0) return matching;
+      return sortedChars.slice(0, 8);
+    }
+    const matching = mergedCoreCharacters.filter((c) => charCounts.has(c));
+    return (matching.length > 0 ? matching : sortedChars).slice(0, 14);
+  }, [
+    filters.brand,
+    collectionsByName,
+    charCounts,
+    sortedChars,
+    mergedCoreCharacters,
+  ]);
 
   const { allSortedChars, allSortedLines } = useMemo(() => {
     const cSet = new Set<string>();
@@ -747,7 +1144,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       cSet.add(item.character);
       lSet.add(item.line);
     }
-    const core = catalog.coreCharacters;
+    const core = mergedCoreCharacters;
     return {
       allSortedChars: [...cSet].sort((a, b) => {
         const ai = core.indexOf(a);
@@ -759,7 +1156,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       }),
       allSortedLines: [...lSet].sort((a, b) => a.localeCompare(b, "es")),
     };
-  }, [items, catalog.coreCharacters]);
+  }, [items, mergedCoreCharacters]);
 
   const activeGoal = useMemo(
     () =>
@@ -769,21 +1166,56 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   );
 
   const goalProgress = useMemo(
-    () => computeGoalProgress(activeGoal, items, userState.owned),
-    [activeGoal, items, userState.owned],
+    () =>
+      computeGoalProgress(
+        activeGoal,
+        items,
+        userState.owned,
+        collectionsByName,
+      ),
+    [activeGoal, items, userState.owned, collectionsByName],
   );
 
   const globalOwnedCount = useMemo(
     () => Object.keys(userState.owned).filter((id) => itemById.has(id)).length,
     [userState.owned, itemById],
   );
+  const { displayedOwnedCount, storedOwnedCount } = useMemo(() => {
+    let displayed = 0;
+    let stored = 0;
+    for (const id of Object.keys(userState.owned)) {
+      if (!userState.owned[id] || !itemById.has(id)) continue;
+      if (getDollDisplayStatus(id, userState.displayStatus) === "stored") {
+        stored += 1;
+      } else {
+        displayed += 1;
+      }
+    }
+    return { displayedOwnedCount: displayed, storedOwnedCount: stored };
+  }, [userState.owned, userState.displayStatus, itemById]);
+  const dailyClaimInfo = useMemo(
+    () => computeDailyClaimInfo(userState.shop),
+    [userState.shop],
+  );
   const globalWishCount = useMemo(
     () => Object.keys(userState.wish).filter((id) => itemById.has(id)).length,
     [userState.wish, itemById],
   );
+  const currentMonthPurchasesSummary = useMemo(() => {
+    const monthKey = getLocalDateKey().slice(0, 7);
+    let count = 0;
+    let total = 0;
+    for (const p of userState.purchases) {
+      if (getMonthKeyFromDate(p.purchaseDate) === monthKey) {
+        count += 1;
+        total += p.price;
+      }
+    }
+    return { count, total: Math.round(total * 100) / 100 };
+  }, [userState.purchases]);
   const collectorCount = useMemo(
-    () => items.filter(isCollectorItem).length,
-    [items],
+    () => items.filter((item) => isCollectorItem(item, collectionsByName)).length,
+    [items, collectionsByName],
   );
   const dollsWithUserPhotosCount = useMemo(
     () => items.filter((i) => (photosByDollId.get(i.id)?.length || 0) > 0).length,
@@ -832,6 +1264,22 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         case "owned":
           if (!userState.owned[item.id]) return false;
           break;
+        case "displayed":
+          if (
+            !userState.owned[item.id] ||
+            getDollDisplayStatus(item.id, userState.displayStatus) !== "displayed"
+          ) {
+            return false;
+          }
+          break;
+        case "stored":
+          if (
+            !userState.owned[item.id] ||
+            getDollDisplayStatus(item.id, userState.displayStatus) !== "stored"
+          ) {
+            return false;
+          }
+          break;
         case "wish":
           if (!userState.wish[item.id]) return false;
           break;
@@ -845,7 +1293,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           if (userState.owned[item.id]) return false;
           break;
         case "collector":
-          if (!isCollectorItem(item)) return false;
+          if (!isCollectorItem(item, collectionsByName)) return false;
           break;
       }
 
@@ -853,8 +1301,9 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         const captions = (photosByDollId.get(item.id) || [])
           .map((p) => p.caption)
           .join(" ");
+        const attrVals = Object.values(item.attributes || {}).join(" ");
         const hay = norm(
-          `${item.title} ${item.brand || ""} ${item.character} ${item.line} ${(item.providers || []).join(" ")} ${item.generation || ""} ${item.year || ""} ${item.type} ${item.badges.join(" ")} ${userState.notes[item.id] || ""} ${captions}`,
+          `${item.title} ${item.brand || ""} ${item.character} ${item.line} ${item.variantLabel || ""} ${(item.providers || []).join(" ")} ${item.generation || ""} ${item.year || ""} ${item.type} ${item.badges.join(" ")} ${attrVals} ${userState.notes[item.id] || ""} ${captions}`,
         );
         if (!hay.includes(q)) return false;
       }
@@ -893,7 +1342,14 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     });
 
     return list;
-  }, [items, filters, userState, goalProgress.targetIds, photosByDollId]);
+  }, [
+    items,
+    filters,
+    userState,
+    goalProgress.targetIds,
+    photosByDollId,
+    collectionsByName,
+  ]);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
@@ -939,7 +1395,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       arr.push(item);
       map.set(key, arr);
     }
-    const core = catalog.coreCharacters;
+    const core = mergedCoreCharacters;
     const keys = [...map.keys()].sort((a, b) => {
       if (filters.view === "year") {
         if (a === "Sin año") return 1;
@@ -966,72 +1422,95 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       remaining -= slice.length;
     }
     return out;
-  }, [filteredItems, filters.view, catalog.coreCharacters, visibleCount]);
+  }, [filteredItems, filters.view, mergedCoreCharacters, visibleCount]);
 
   // Actions
   const toggleOwned = useCallback(
     (id: string) => {
-      setUserState((prev) => {
-        const nextOwned = { ...prev.owned };
-        const nextWish = { ...prev.wish };
-        if (nextOwned[id]) {
-          delete nextOwned[id];
-        } else {
-          nextOwned[id] = true;
-          delete nextWish[id];
-        }
-        const next = { ...prev, owned: nextOwned, wish: nextWish };
-        syncSingleDoll(id, next);
-        return next;
-      });
+      triggerLightHaptic(8);
+      const prev = userStateRef.current;
+      const nextOwned = { ...prev.owned };
+      const nextWish = { ...prev.wish };
+      const nextDisplayStatus = { ...prev.displayStatus };
+      if (nextOwned[id]) {
+        delete nextOwned[id];
+        delete nextDisplayStatus[id];
+      } else {
+        nextOwned[id] = true;
+        delete nextWish[id];
+      }
+      const next = {
+        ...prev,
+        owned: nextOwned,
+        wish: nextWish,
+        displayStatus: nextDisplayStatus,
+      };
+      userStateRef.current = next;
+      setUserState(next);
+      syncSingleDoll(id, next);
     },
     [syncSingleDoll],
   );
 
   const toggleWish = useCallback(
     (id: string) => {
-      setUserState((prev) => {
-        const nextWish = { ...prev.wish };
-        if (nextWish[id]) delete nextWish[id];
-        else nextWish[id] = true;
-        const next = { ...prev, wish: nextWish };
-        syncSingleDoll(id, next);
-        return next;
-      });
+      triggerLightHaptic(8);
+      const prev = userStateRef.current;
+      const nextWish = { ...prev.wish };
+      const nextWishlistMeta = { ...prev.wishlistMeta };
+      if (nextWish[id]) {
+        delete nextWish[id];
+      } else {
+        nextWish[id] = true;
+        if (!nextWishlistMeta[id]?.addedAt) {
+          nextWishlistMeta[id] = {
+            priority: nextWishlistMeta[id]?.priority || "medium",
+            targetPrice: nextWishlistMeta[id]?.targetPrice ?? null,
+            link: nextWishlistMeta[id]?.link,
+            addedAt: new Date().toISOString(),
+          };
+        }
+      }
+      const next = { ...prev, wish: nextWish, wishlistMeta: nextWishlistMeta };
+      userStateRef.current = next;
+      setUserState(next);
+      syncSingleDoll(id, next);
     },
     [syncSingleDoll],
   );
 
   const toggleFav = useCallback(
     (id: string) => {
-      setUserState((prev) => {
-        const nextFav = { ...prev.fav };
-        if (nextFav[id]) delete nextFav[id];
-        else nextFav[id] = true;
-        const next = { ...prev, fav: nextFav };
-        syncSingleDoll(id, next);
-        return next;
-      });
+      const prev = userStateRef.current;
+      const nextFav = { ...prev.fav };
+      if (nextFav[id]) delete nextFav[id];
+      else nextFav[id] = true;
+      const next = { ...prev, fav: nextFav };
+      userStateRef.current = next;
+      setUserState(next);
+      syncSingleDoll(id, next);
     },
     [syncSingleDoll],
   );
 
   const toggleCustomGoalDoll = useCallback(
     (dollId: string) => {
-      setUserState((prev) => {
-        const goals = prev.goals.map((g) => {
-          if (g.id !== prev.activeGoalId || g.type !== "custom") return g;
-          const exists = g.dollIds.includes(dollId);
-          return {
-            ...g,
-            dollIds: exists
-              ? g.dollIds.filter((x) => x !== dollId)
-              : [...g.dollIds, dollId],
-          };
-        });
-        syncGoals(goals, prev.activeGoalId);
-        return { ...prev, goals };
+      userMutatedGoalsRef.current = true;
+      const prev = userStateRef.current;
+      const goals = prev.goals.map((g) => {
+        if (g.id !== prev.activeGoalId || g.type !== "custom") return g;
+        const exists = g.dollIds.includes(dollId);
+        return {
+          ...g,
+          dollIds: exists
+            ? g.dollIds.filter((x) => x !== dollId)
+            : [...g.dollIds, dollId],
+        };
       });
+      const next = { ...prev, goals };
+      userStateRef.current = next;
+      setUserState(next);
+      syncGoals(goals, prev.activeGoalId);
     },
     [syncGoals],
   );
@@ -1057,22 +1536,22 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
   const changeNote = useCallback(
     (id: string, value: string) => {
-      setUserState((prev) => {
-        const nextNotes = { ...prev.notes };
-        if (value.trim()) nextNotes[id] = value;
-        else delete nextNotes[id];
-        const next = { ...prev, notes: nextNotes };
+      const prev = userStateRef.current;
+      const nextNotes = { ...prev.notes };
+      if (value.trim()) nextNotes[id] = value;
+      else delete nextNotes[id];
+      const next = { ...prev, notes: nextNotes };
+      userStateRef.current = next;
+      setUserState(next);
 
-        if (user) {
-          const prevTimer = noteTimersRef.current.get(id);
-          if (prevTimer) window.clearTimeout(prevTimer);
-          const timer = window.setTimeout(() => {
-            syncSingleDoll(id, userStateRef.current);
-          }, 600);
-          noteTimersRef.current.set(id, timer);
-        }
-        return next;
-      });
+      if (user) {
+        const prevTimer = noteTimersRef.current.get(id);
+        if (prevTimer) window.clearTimeout(prevTimer);
+        const timer = window.setTimeout(() => {
+          syncSingleDoll(id, userStateRef.current);
+        }, 600);
+        noteTimersRef.current.set(id, timer);
+      }
     },
     [user, syncSingleDoll],
   );
@@ -1110,52 +1589,39 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         return 0;
       }
 
-      let savedRecords = processed;
+      let savedRecords: UserPhotoRecord[] = processed;
+      let failedCount = 0;
       const supabase = user ? getSupabaseBrowserClient() : null;
       if (user && supabase) {
+        pendingSyncsRef.current += 1;
         setSyncState("syncing");
         const uploaded: UserPhotoRecord[] = [];
         for (const rec of processed) {
-          if (prismaConfigured) {
-            const stored = await uploadPhotoBlobToStorage(
-              supabase,
-              user.id,
-              rec,
-            );
-            if (stored) {
-              const dbRes = await registerUserPhotoAction({
-                id: rec.id,
-                dollId: rec.dollId,
-                name: rec.name,
-                caption: rec.caption,
-                storagePath: stored.storagePath,
-                width: rec.width,
-                height: rec.height,
-              });
-              if (dbRes.ok) {
-                uploaded.push({
-                  ...rec,
-                  storagePath: stored.storagePath,
-                  dataUrl: stored.signedUrl,
-                  thumbUrl: stored.signedUrl,
-                });
-                continue;
-              }
-            }
+          const cloudRes = await uploadUserPhotoToCloud(supabase, user.id, rec);
+          if (cloudRes.ok) {
+            uploaded.push(cloudRes.data);
+          } else {
+            failedCount += 1;
           }
-          const cloudRec = await uploadUserPhotoToCloud(supabase, user.id, rec);
-          uploaded.push(cloudRec || rec);
+        }
+        pendingSyncsRef.current = Math.max(0, pendingSyncsRef.current - 1);
+        if (failedCount > 0) {
+          setSyncState("error");
+        } else if (pendingSyncsRef.current === 0) {
+          setSyncState("synced");
         }
         savedRecords = uploaded;
-        setSyncState("synced");
       } else {
         await saveUserPhotosBulk(processed);
       }
 
-      setUserPhotos((prev) => [...prev, ...savedRecords]);
+      if (savedRecords.length > 0) {
+        const nextPhotos = [...userPhotosRef.current, ...savedRecords];
+        userPhotosRef.current = nextPhotos;
+        setUserPhotos(nextPhotos);
 
-      if (options?.markOwned || options?.setAsCover) {
-        setUserState((prev) => {
+        if (options?.markOwned || options?.setAsCover) {
+          const prev = userStateRef.current;
           const nextOwned = { ...prev.owned };
           const nextWish = { ...prev.wish };
           const nextCovers = { ...prev.customCovers };
@@ -1172,16 +1638,25 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             wish: nextWish,
             customCovers: nextCovers,
           };
+          userStateRef.current = next;
+          setUserState(next);
           syncSingleDoll(dollId, next);
-          return next;
-        });
+        }
       }
 
-      showToast(
-        `${savedRecords.length} ${
-          savedRecords.length === 1 ? "foto guardada" : "fotos guardadas"
-        }${user ? " en la nube ☁️" : " ✓"}`,
-      );
+      if (failedCount > 0 && savedRecords.length === 0) {
+        showToast("No se pudieron subir las fotos a Supabase Storage");
+      } else if (failedCount > 0) {
+        showToast(
+          `${savedRecords.length} subidas · ${failedCount} fallaron al subir a Supabase`,
+        );
+      } else {
+        showToast(
+          `${savedRecords.length} ${
+            savedRecords.length === 1 ? "foto guardada" : "fotos guardadas"
+          }${user ? " en Supabase ☁️" : " ✓"}`,
+        );
+      }
       return savedRecords.length;
     },
     [user, showToast, syncSingleDoll],
@@ -1190,6 +1665,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const handleCreateCustomDoll = useCallback(
     async (payload: {
       title: string;
+      brand?: string;
       character: string;
       line: string;
       note: string;
@@ -1215,184 +1691,167 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       const record: CustomDollRecord = {
         id: dollId,
         title: payload.title,
+        brand: payload.brand,
         character: payload.character,
         line: payload.line,
-        type: "Mi Muñeca",
+        type: "Pieza Propia",
         createdAt: new Date().toISOString(),
       };
 
       let savedPhotos = processed;
       const supabase = user ? getSupabaseBrowserClient() : null;
       if (user && supabase) {
-        setSyncState("syncing");
-        const createdViaPrisma = prismaConfigured
-          ? (await upsertCustomDollAction(record)).ok
-          : false;
-        if (!createdViaPrisma) {
-          await upsertCustomDollInCloud(supabase, user.id, record);
+        const dollRes = await runCloudSync(
+          () => upsertCustomDollInCloud(supabase, user.id, record),
+          "Error creando muñeca",
+        );
+        if (!dollRes.ok) {
+          return null;
         }
+
+        pendingSyncsRef.current += 1;
+        setSyncState("syncing");
         const uploaded: UserPhotoRecord[] = [];
+        let failedCount = 0;
         for (const rec of processed) {
-          if (prismaConfigured) {
-            const stored = await uploadPhotoBlobToStorage(
-              supabase,
-              user.id,
-              rec,
-            );
-            if (stored) {
-              const dbRes = await registerUserPhotoAction({
-                id: rec.id,
-                dollId: rec.dollId,
-                name: rec.name,
-                caption: rec.caption,
-                storagePath: stored.storagePath,
-                width: rec.width,
-                height: rec.height,
-              });
-              if (dbRes.ok) {
-                uploaded.push({
-                  ...rec,
-                  storagePath: stored.storagePath,
-                  dataUrl: stored.signedUrl,
-                  thumbUrl: stored.signedUrl,
-                });
-                continue;
-              }
-            }
+          const cloudRes = await uploadUserPhotoToCloud(supabase, user.id, rec);
+          if (cloudRes.ok) {
+            uploaded.push(cloudRes.data);
+          } else {
+            failedCount += 1;
           }
-          const cloudRec = await uploadUserPhotoToCloud(supabase, user.id, rec);
-          uploaded.push(cloudRec || rec);
+        }
+        pendingSyncsRef.current = Math.max(0, pendingSyncsRef.current - 1);
+        if (failedCount > 0) {
+          setSyncState("error");
+          if (uploaded.length === 0) {
+            void deleteCustomDollFromCloud(supabase, user.id, dollId);
+            showToast("No se pudieron subir las fotos a Supabase Storage");
+            return null;
+          }
+        } else if (pendingSyncsRef.current === 0) {
+          setSyncState("synced");
         }
         savedPhotos = uploaded;
-        setSyncState("synced");
       } else {
         await saveUserPhotosBulk(processed);
       }
 
-      setUserPhotos((prev) => [...prev, ...savedPhotos]);
+      const nextPhotos = [...userPhotosRef.current, ...savedPhotos];
+      userPhotosRef.current = nextPhotos;
+      setUserPhotos(nextPhotos);
 
-      setUserState((prev) => {
-        const nextNotes = { ...prev.notes };
-        if (payload.note) nextNotes[dollId] = payload.note;
-        const next = {
-          ...prev,
-          owned: { ...prev.owned, [dollId]: true },
-          notes: nextNotes,
-          customDolls: [...prev.customDolls, record],
-        };
-        syncSingleDoll(dollId, next);
-        return next;
-      });
+      const prev = userStateRef.current;
+      const nextNotes = { ...prev.notes };
+      if (payload.note) nextNotes[dollId] = payload.note;
+      const next = {
+        ...prev,
+        owned: { ...prev.owned, [dollId]: true },
+        notes: nextNotes,
+        customDolls: [...prev.customDolls, record],
+      };
+      userStateRef.current = next;
+      setUserState(next);
+      syncSingleDoll(dollId, next);
 
       showToast(`"${payload.title}" añadida a tu galería ✓`);
       return dollId;
     },
-    [user, showToast, syncSingleDoll],
+    [user, showToast, runCloudSync, syncSingleDoll],
   );
 
   const handleDeleteUserPhoto = useCallback(
     (photoId: string) => {
-      const target = userPhotos.find((p) => p.id === photoId);
+      const currentPhotos = userPhotosRef.current;
+      const target = currentPhotos.find((p) => p.id === photoId);
       const supabase = user ? getSupabaseBrowserClient() : null;
       if (user && supabase) {
-        setSyncState("syncing");
-        void (async () => {
-          if (prismaConfigured) {
-            const res = await deleteUserPhotoAction(
+        void runCloudSync(
+          () =>
+            deleteUserPhotoFromCloud(
+              supabase,
+              user.id,
               photoId,
               target?.storagePath,
-            );
-            if (res.ok) {
-              setSyncState("synced");
-              return;
-            }
-          }
-          await deleteUserPhotoFromCloud(
-            supabase,
-            user.id,
-            photoId,
-            target?.storagePath,
-          );
-          setSyncState("synced");
-        })();
+            ),
+          "Error eliminando foto",
+        );
       } else {
         void deleteUserPhoto(photoId);
       }
 
-      setUserPhotos((prev) => prev.filter((p) => p.id !== photoId));
-      setUserState((prev) => {
-        const nextCovers = { ...prev.customCovers };
-        const affectedDolls: string[] = [];
-        for (const [dId, cId] of Object.entries(nextCovers)) {
-          if (cId === photoId) {
-            delete nextCovers[dId];
-            affectedDolls.push(dId);
-          }
+      const nextPhotos = currentPhotos.filter((p) => p.id !== photoId);
+      userPhotosRef.current = nextPhotos;
+      setUserPhotos(nextPhotos);
+
+      const prev = userStateRef.current;
+      const nextCovers = { ...prev.customCovers };
+      const affectedDolls: string[] = [];
+      for (const [dId, cId] of Object.entries(nextCovers)) {
+        if (cId === photoId) {
+          delete nextCovers[dId];
+          affectedDolls.push(dId);
         }
+      }
+      if (affectedDolls.length > 0) {
         const next = { ...prev, customCovers: nextCovers };
+        userStateRef.current = next;
+        setUserState(next);
         for (const dId of affectedDolls) syncSingleDoll(dId, next);
-        return next;
-      });
+      }
       showToast("Foto eliminada");
     },
-    [user, userPhotos, showToast, syncSingleDoll],
+    [user, showToast, runCloudSync, syncSingleDoll],
   );
 
   const handleUpdateUserPhotoCaption = useCallback(
     (photoId: string, caption: string) => {
-      setUserPhotos((prev) =>
-        prev.map((p) => {
-          if (p.id !== photoId) return p;
-          const updated = { ...p, caption };
-          if (!user) {
-            void saveUserPhoto(updated);
-          } else {
-            const supabase = getSupabaseBrowserClient();
-            if (supabase) {
-              const prevTimer = captionTimersRef.current.get(photoId);
-              if (prevTimer) window.clearTimeout(prevTimer);
-              const timer = window.setTimeout(() => {
-                setSyncState("syncing");
-                void (async () => {
-                  if (prismaConfigured) {
-                    const res = await updatePhotoCaptionAction(
-                      photoId,
-                      caption,
-                    );
-                    if (res.ok) {
-                      setSyncState("synced");
-                      return;
-                    }
-                  }
-                  await updateUserPhotoCaptionInCloud(
-                    supabase,
-                    user.id,
-                    photoId,
-                    caption,
-                  );
-                  setSyncState("synced");
-                })();
-              }, 600);
-              captionTimersRef.current.set(photoId, timer);
-            }
-          }
-          return updated;
-        }),
+      const nextPhotos = userPhotosRef.current.map((p) =>
+        p.id === photoId ? { ...p, caption } : p,
       );
+      const updated = nextPhotos.find((p) => p.id === photoId);
+      if (!updated) return;
+
+      userPhotosRef.current = nextPhotos;
+      setUserPhotos(nextPhotos);
+
+      if (!user) {
+        void saveUserPhoto(updated);
+        return;
+      }
+
+      const supabase = getSupabaseBrowserClient();
+      if (supabase) {
+        const prevTimer = captionTimersRef.current.get(photoId);
+        if (prevTimer) window.clearTimeout(prevTimer);
+        const timer = window.setTimeout(() => {
+          void runCloudSync(
+            () =>
+              updateUserPhotoCaptionInCloud(
+                supabase,
+                user.id,
+                photoId,
+                caption,
+              ),
+            "Error guardando pie de foto",
+          );
+        }, 600);
+        captionTimersRef.current.set(photoId, timer);
+      }
     },
-    [user],
+    [user, runCloudSync],
   );
 
   const handleSetCustomCover = useCallback(
     (dollId: string, photoId: string | null) => {
-      setUserState((prev) => {
-        const nextCovers = { ...prev.customCovers };
-        if (photoId) nextCovers[dollId] = photoId;
-        else delete nextCovers[dollId];
-        const next = { ...prev, customCovers: nextCovers };
-        syncSingleDoll(dollId, next);
-        return next;
-      });
+      const prev = userStateRef.current;
+      const nextCovers = { ...prev.customCovers };
+      if (photoId) nextCovers[dollId] = photoId;
+      else delete nextCovers[dollId];
+      const next = { ...prev, customCovers: nextCovers };
+      userStateRef.current = next;
+      setUserState(next);
+      syncSingleDoll(dollId, next);
       showToast(
         photoId
           ? "Tu foto ahora es la portada en la galería ✓"
@@ -1404,68 +1863,540 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
   const handleDeleteCustomDoll = useCallback(
     (dollId: string) => {
-      const photosToRemove = userPhotos.filter((p) => p.dollId === dollId);
+      const currentPhotos = userPhotosRef.current;
+      const photosToRemove = currentPhotos.filter((p) => p.dollId === dollId);
       const supabase = user ? getSupabaseBrowserClient() : null;
       if (user && supabase) {
-        setSyncState("syncing");
-        void (async () => {
+        void runCloudSync(async () => {
           for (const p of photosToRemove) {
-            if (prismaConfigured) {
-              const r = await deleteUserPhotoAction(p.id, p.storagePath);
-              if (r.ok) continue;
-            }
-            await deleteUserPhotoFromCloud(
+            const photoRes = await deleteUserPhotoFromCloud(
               supabase,
               user.id,
               p.id,
               p.storagePath,
             );
+            if (!photoRes.ok) return photoRes;
           }
-          const deletedViaPrisma = prismaConfigured
-            ? (await deleteCustomDollAction(dollId)).ok
-            : false;
-          if (!deletedViaPrisma) {
-            await deleteCustomDollFromCloud(supabase, user.id, dollId);
-          }
-          setSyncState("synced");
-        })();
+          return deleteCustomDollFromCloud(supabase, user.id, dollId);
+        }, "Error eliminando muñeca");
       } else {
         for (const p of photosToRemove) {
           void deleteUserPhoto(p.id);
         }
       }
 
-      setUserPhotos((prev) => prev.filter((p) => p.dollId !== dollId));
-      setUserState((prev) => {
-        const nextOwned = { ...prev.owned };
-        const nextWish = { ...prev.wish };
-        const nextFav = { ...prev.fav };
-        const nextNotes = { ...prev.notes };
-        const nextCovers = { ...prev.customCovers };
-        delete nextOwned[dollId];
-        delete nextWish[dollId];
-        delete nextFav[dollId];
-        delete nextNotes[dollId];
-        delete nextCovers[dollId];
-        return {
-          ...prev,
-          owned: nextOwned,
-          wish: nextWish,
-          fav: nextFav,
-          notes: nextNotes,
-          customCovers: nextCovers,
-          customDolls: prev.customDolls.filter((d) => d.id !== dollId),
-        };
-      });
-      setCompareIds((prev) => prev.filter((id) => id !== dollId));
+      const nextPhotos = currentPhotos.filter((p) => p.dollId !== dollId);
+      userPhotosRef.current = nextPhotos;
+      setUserPhotos(nextPhotos);
+
+      const prev = userStateRef.current;
+      const nextOwned = { ...prev.owned };
+      const nextWish = { ...prev.wish };
+      const nextFav = { ...prev.fav };
+      const nextNotes = { ...prev.notes };
+      const nextCovers = { ...prev.customCovers };
+      const nextDisplayStatus = { ...prev.displayStatus };
+      const nextShopPrices = { ...prev.shopPrices };
+      delete nextOwned[dollId];
+      delete nextWish[dollId];
+      delete nextFav[dollId];
+      delete nextNotes[dollId];
+      delete nextCovers[dollId];
+      delete nextDisplayStatus[dollId];
+      delete nextShopPrices[dollId];
+      const next = {
+        ...prev,
+        owned: nextOwned,
+        wish: nextWish,
+        fav: nextFav,
+        notes: nextNotes,
+        customCovers: nextCovers,
+        displayStatus: nextDisplayStatus,
+        shopPrices: nextShopPrices,
+        customDolls: prev.customDolls.filter((d) => d.id !== dollId),
+      };
+      userStateRef.current = next;
+      setUserState(next);
+      setCompareIds((cPrev) => cPrev.filter((id) => id !== dollId));
       showToast("Muñeca propia eliminada");
     },
-    [user, userPhotos, showToast],
+    [user, showToast, runCloudSync],
   );
 
   const handleOpenDoll = useCallback((id: string, photoIdx = 0) => {
     setActiveDoll({ id, photoIdx });
   }, []);
+
+  // Personal collection & shop actions
+  const handleSetDisplayStatus = useCallback(
+    (dollId: string, status: DisplayStatus) => {
+      const prev = userStateRef.current;
+      if (!prev.owned[dollId]) return;
+      const nextDisplayStatus = { ...prev.displayStatus };
+      if (status === "stored") nextDisplayStatus[dollId] = "stored";
+      else delete nextDisplayStatus[dollId];
+      const next = { ...prev, displayStatus: nextDisplayStatus };
+      userStateRef.current = next;
+      setUserState(next);
+      syncSingleDoll(dollId, next);
+    },
+    [syncSingleDoll],
+  );
+
+  const handleBulkSetDisplayStatus = useCallback(
+    (dollIds: string[], status: DisplayStatus) => {
+      const prev = userStateRef.current;
+      const affected: string[] = [];
+      const nextDisplayStatus = { ...prev.displayStatus };
+      for (const id of dollIds) {
+        if (!prev.owned[id]) continue;
+        const cur = getDollDisplayStatus(id, prev.displayStatus);
+        if (cur === status) continue;
+        if (status === "stored") nextDisplayStatus[id] = "stored";
+        else delete nextDisplayStatus[id];
+        affected.push(id);
+      }
+      if (!affected.length) return;
+      const next = { ...prev, displayStatus: nextDisplayStatus };
+      userStateRef.current = next;
+      setUserState(next);
+      syncDollStatesBatch(affected, next);
+      showToast(
+        status === "stored"
+          ? `${affected.length} muñecas marcadas como guardadas ✓`
+          : `${affected.length} muñecas marcadas como expuestas ✓`,
+      );
+    },
+    [syncDollStatesBatch, showToast],
+  );
+
+  const handleSetShopPrice = useCallback(
+    (dollId: string, price: number | null) => {
+      const prev = userStateRef.current;
+      const nextPrices = { ...prev.shopPrices };
+      if (price === null || !Number.isFinite(price)) {
+        delete nextPrices[dollId];
+      } else {
+        nextPrices[dollId] = Math.max(0, Math.min(1_000_000, Math.round(price)));
+      }
+      const next = { ...prev, shopPrices: nextPrices };
+      userStateRef.current = next;
+      setUserState(next);
+      if (user) {
+        const prevTimer = noteTimersRef.current.get(`price:${dollId}`);
+        if (prevTimer) window.clearTimeout(prevTimer);
+        const timer = window.setTimeout(() => {
+          syncSingleDoll(dollId, userStateRef.current);
+        }, 500);
+        noteTimersRef.current.set(`price:${dollId}`, timer);
+      }
+    },
+    [user, syncSingleDoll],
+  );
+
+  const handleBulkSetShopPrices = useCallback(
+    (priceMap: Record<string, number>) => {
+      const prev = userStateRef.current;
+      const nextPrices = { ...prev.shopPrices };
+      const affected: string[] = [];
+      for (const [id, rawVal] of Object.entries(priceMap)) {
+        const clean = Math.max(0, Math.min(1_000_000, Math.round(rawVal)));
+        nextPrices[id] = clean;
+        affected.push(id);
+      }
+      if (!affected.length) return;
+      const next = { ...prev, shopPrices: nextPrices };
+      userStateRef.current = next;
+      setUserState(next);
+      syncDollStatesBatch(affected, next);
+      showToast(`Precios aplicados a ${affected.length} muñecas ✓`);
+    },
+    [syncDollStatesBatch, showToast],
+  );
+
+  const handleSaveShopConfig = useCallback(
+    (patch: Partial<OwnShopState>) => {
+      const prev = userStateRef.current;
+      const nextShop: OwnShopState = {
+        ...prev.shop,
+        ...patch,
+      };
+      const next = { ...prev, shop: nextShop };
+      userStateRef.current = next;
+      setUserState(next);
+      syncShopState(nextShop);
+      showToast("Configuración de tienda guardada ✓");
+    },
+    [syncShopState, showToast],
+  );
+
+  const handleToggleShopEnabled = useCallback(
+    (enabled: boolean) => {
+      const prev = userStateRef.current;
+      const nextShop: OwnShopState = { ...prev.shop, enabled };
+      const next = { ...prev, shop: nextShop };
+      userStateRef.current = next;
+      setUserState(next);
+      syncShopState(nextShop);
+      showToast(
+        enabled
+          ? "Modo Tienda Propia activado ✓"
+          : "Modo Tienda Propia desactivado",
+      );
+    },
+    [syncShopState, showToast],
+  );
+
+  const handleClaimDailyPoints = useCallback(() => {
+    const prev = userStateRef.current;
+    const { shop: nextShop, earnedPoints, daysClaimed } = applyDailyPointsClaim(
+      prev.shop,
+    );
+    if (earnedPoints <= 0) {
+      showToast("Ya cobraste los puntos diarios de hoy");
+      return;
+    }
+    const next = { ...prev, shop: nextShop };
+    userStateRef.current = next;
+    setUserState(next);
+    syncShopState(nextShop);
+    showToast(
+      daysClaimed > 1
+        ? `¡+${formatPoints(earnedPoints)} cobrados (${daysClaimed} días)! ✦`
+        : `¡+${formatPoints(earnedPoints)} diarios cobrados! ✦`,
+    );
+  }, [syncShopState, showToast]);
+
+  const handleAdjustPoints = useCallback(
+    (delta: number, note: string) => {
+      const prev = userStateRef.current;
+      const nextBalance = Math.max(0, prev.shop.pointsBalance + Math.round(delta));
+      const actualDelta = nextBalance - prev.shop.pointsBalance;
+      const tx: ShopTransaction = {
+        id: `adj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: "adjustment",
+        amount: actualDelta,
+        balanceAfter: nextBalance,
+        createdAt: new Date().toISOString(),
+        note,
+      };
+      const nextShop: OwnShopState = {
+        ...prev.shop,
+        pointsBalance: nextBalance,
+        transactions: [tx, ...prev.shop.transactions].slice(0, MAX_SHOP_TRANSACTIONS),
+      };
+      const next = { ...prev, shop: nextShop };
+      userStateRef.current = next;
+      setUserState(next);
+      syncShopState(nextShop);
+      showToast(
+        `${actualDelta >= 0 ? "+" : ""}${formatPoints(actualDelta)} aplicados ✓`,
+      );
+    },
+    [syncShopState, showToast],
+  );
+
+  const handleApprovePurchase = useCallback(
+    (
+      purchaseItems: ShopPurchaseItem[],
+      payment: {
+        method: RfidPaymentMethod;
+        cardUid?: string;
+        cardLabel?: string;
+      },
+    ): ShopTransaction | null => {
+      const prev = userStateRef.current;
+      const res = executeShopPurchase(prev, purchaseItems, payment);
+      if (!res.ok) {
+        showToast(res.error);
+        return null;
+      }
+      userStateRef.current = res.state;
+      setUserState(res.state);
+      syncShopState(res.state.shop);
+      const boughtIds = (res.transaction.items || []).map((it) => it.dollId);
+      syncDollStatesBatch(boughtIds, res.state);
+      setCartIds((cPrev) => cPrev.filter((id) => !boughtIds.includes(id)));
+      showToast(
+        `¡Compra aprobada! ${boughtIds.length} ${boughtIds.length === 1 ? "muñeca lista para exponer" : "muñecas listas para exponer"} ✨`,
+      );
+      return res.transaction;
+    },
+    [syncShopState, syncDollStatesBatch, showToast],
+  );
+
+  const handleQuickLinkCard = useCallback(
+    (uid: string) => {
+      const cleanUid = normalizeRfidUid(uid);
+      if (!cleanUid) return;
+      const prev = userStateRef.current;
+      const nextShop: OwnShopState = {
+        ...prev.shop,
+        linkedCard: {
+          uid: cleanUid,
+          label: prev.shop.linkedCard?.label || "Tarjeta Collector",
+          style: prev.shop.linkedCard?.style || "obsidian",
+          linkedAt: new Date().toISOString(),
+          iosToken: prev.shop.linkedCard?.iosToken || generateCardToken(),
+        },
+      };
+      const next = { ...prev, shop: nextShop };
+      userStateRef.current = next;
+      setUserState(next);
+      syncShopState(nextShop);
+      showToast("Tarjeta RFID vinculada como oficial ✓");
+    },
+    [syncShopState, showToast],
+  );
+
+  const handleOpenSingleShopCheckout = useCallback(
+    (dollId: string) => {
+      const item = itemById.get(dollId);
+      if (!item) return;
+      const cur = userStateRef.current;
+      if (!cur.owned[dollId]) {
+        showToast("Esta muñeca no está en tu colección");
+        return;
+      }
+      if (getDollDisplayStatus(dollId, cur.displayStatus) !== "stored") {
+        showToast("Esta muñeca ya está expuesta");
+        return;
+      }
+      const price = getEffectiveDollPrice(
+        dollId,
+        cur.shopPrices,
+        cur.shop.defaultDollPrice,
+      );
+      setAutoReceiptTx(null);
+      setCheckoutItems([
+        {
+          dollId: item.id,
+          title: item.title,
+          price,
+          cover: item.cover,
+        },
+      ]);
+    },
+    [itemById, showToast],
+  );
+
+  // Visual Wishlist & Monthly Purchases actions
+  const handleUpdateWishlistMeta = useCallback(
+    (dollId: string, patch: Partial<WishlistItemMeta>) => {
+      const prev = userStateRef.current;
+      const curMeta = prev.wishlistMeta[dollId] || { priority: "medium" };
+      const nextEntry: WishlistItemMeta = {
+        ...curMeta,
+        ...patch,
+        addedAt: curMeta.addedAt || new Date().toISOString(),
+      };
+      const next = {
+        ...prev,
+        wishlistMeta: {
+          ...prev.wishlistMeta,
+          [dollId]: nextEntry,
+        },
+      };
+      userStateRef.current = next;
+      setUserState(next);
+
+      if (user) {
+        const isImmediate = patch.priority !== undefined;
+        const timerKey = `wish:${dollId}`;
+        const prevTimer = noteTimersRef.current.get(timerKey);
+        if (prevTimer) window.clearTimeout(prevTimer);
+        if (isImmediate) {
+          syncSingleDoll(dollId, next);
+        } else {
+          const timer = window.setTimeout(() => {
+            syncSingleDoll(dollId, userStateRef.current);
+          }, 500);
+          noteTimersRef.current.set(timerKey, timer);
+        }
+      }
+    },
+    [user, syncSingleDoll],
+  );
+
+  const handleSavePurchase = useCallback(
+    (record: MonthlyPurchaseRecord, options: { markOwned?: boolean }) => {
+      const prev = userStateRef.current;
+      const filtered = prev.purchases.filter((p) => p.id !== record.id);
+      const nextPurchases = sortPurchasesNewestFirst([record, ...filtered]);
+      const nextOwned = { ...prev.owned };
+      const nextWish = { ...prev.wish };
+      let markedDollId: string | null = null;
+
+      if (options.markOwned && record.dollId) {
+        nextOwned[record.dollId] = true;
+        delete nextWish[record.dollId];
+        markedDollId = record.dollId;
+      }
+
+      const next: UserCollectionState = {
+        ...prev,
+        purchases: nextPurchases,
+        owned: nextOwned,
+        wish: nextWish,
+      };
+      userStateRef.current = next;
+      setUserState(next);
+
+      if (user) {
+        const supabase = getSupabaseBrowserClient();
+        if (supabase) {
+          void runCloudSync(
+            () => upsertPurchaseInCloud(supabase, user.id, record),
+            "Error guardando compra",
+          );
+          if (markedDollId) {
+            syncSingleDoll(markedDollId, next);
+          }
+        }
+      }
+
+      showToast(
+        markedDollId
+          ? `Compra de "${record.title}" registrada y añadida a tu colección ✓`
+          : `Compra de "${record.title}" guardada ✓`,
+      );
+    },
+    [user, runCloudSync, syncSingleDoll, showToast],
+  );
+
+  const handleDeletePurchase = useCallback(
+    (purchaseId: string) => {
+      const prev = userStateRef.current;
+      const next = {
+        ...prev,
+        purchases: prev.purchases.filter((p) => p.id !== purchaseId),
+      };
+      userStateRef.current = next;
+      setUserState(next);
+      if (user) {
+        const supabase = getSupabaseBrowserClient();
+        if (supabase) {
+          void runCloudSync(
+            () => deletePurchaseFromCloud(supabase, user.id, purchaseId),
+            "Error eliminando compra",
+          );
+        }
+      }
+      showToast("Compra eliminada");
+    },
+    [user, runCloudSync, showToast],
+  );
+
+  const handleChangeMonthlyBudget = useCallback(
+    (budget: number | null) => {
+      const prev = userStateRef.current;
+      const next = { ...prev, monthlyBudget: budget };
+      userStateRef.current = next;
+      setUserState(next);
+      if (user) {
+        const supabase = getSupabaseBrowserClient();
+        if (supabase) {
+          void runCloudSync(
+            () => saveMonthlyBudgetInCloud(supabase, user.id, budget),
+            "Error guardando presupuesto",
+          );
+        }
+      }
+      showToast(
+        budget !== null
+          ? `Presupuesto mensual fijado en ${formatCurrency(budget)} ✓`
+          : "Presupuesto mensual eliminado",
+      );
+    },
+    [user, runCloudSync, showToast],
+  );
+
+  const handleOpenPurchaseForDoll = useCallback((doll: DollItem) => {
+    const meta = userStateRef.current.wishlistMeta[doll.id];
+    setPurchaseModalState({
+      open: true,
+      prefillDoll: doll,
+      prefillPrice: meta?.targetPrice ?? null,
+    });
+  }, []);
+
+  // Prune cart if dolls are unmarked or already exposed
+  useEffect(() => {
+    setCartIds((prev) =>
+      prev.filter(
+        (id) =>
+          userState.owned[id] &&
+          getDollDisplayStatus(id, userState.displayStatus) === "stored",
+      ),
+    );
+  }, [userState.owned, userState.displayStatus]);
+
+  // Handle iPhone background NFC URL tag (?rfid_tap=<token>) when pending checkout exists
+  useEffect(() => {
+    if (
+      handledTapParamRef.current ||
+      catalogLoading ||
+      !hydratedLocal ||
+      typeof window === "undefined"
+    ) {
+      return;
+    }
+    const url = new URL(window.location.href);
+    const tapToken = url.searchParams.get("rfid_tap");
+    if (!tapToken) return;
+    handledTapParamRef.current = true;
+    url.searchParams.delete("rfid_tap");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+
+    const pending = loadPendingRfidCheckout();
+    if (!pending) {
+      setSection("shop");
+      showToast("Tarjeta NFC detectada · Selecciona una muñeca en Mi Tienda");
+      return;
+    }
+
+    const cur = userStateRef.current;
+    if (
+      cur.shop.requireLinkedCard &&
+      cur.shop.linkedCard &&
+      tapToken !== cur.shop.linkedCard.iosToken
+    ) {
+      clearPendingRfidCheckout();
+      showToast("La etiqueta NFC no coincide con tu tarjeta vinculada");
+      return;
+    }
+
+    const pendingItems: ShopPurchaseItem[] = pending.dollIds
+      .map((id) => itemById.get(id))
+      .filter((x): x is DollItem => Boolean(x))
+      .map((it) => ({
+        dollId: it.id,
+        title: it.title,
+        price: getEffectiveDollPrice(
+          it.id,
+          cur.shopPrices,
+          cur.shop.defaultDollPrice,
+        ),
+        cover: it.cover,
+      }));
+
+    if (!pendingItems.length) {
+      clearPendingRfidCheckout();
+      return;
+    }
+
+    const tx = handleApprovePurchase(pendingItems, {
+      method: "ios_tag",
+      cardUid: cur.shop.linkedCard?.uid,
+      cardLabel: cur.shop.linkedCard?.label || "Etiqueta NFC",
+    });
+    clearPendingRfidCheckout();
+    if (tx) {
+      setSection("shop");
+      setAutoReceiptTx(tx);
+      setCheckoutItems(pendingItems);
+    }
+  }, [catalogLoading, hydratedLocal, itemById, handleApprovePurchase, showToast]);
 
   const handleOpenDollByUserPhoto = useCallback(
     (dollId: string, photoId: string) => {
@@ -1492,24 +2423,26 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
   const handleUpdateGoal = useCallback(
     (updated: CollectionGoal) => {
-      setUserState((prev) => {
-        const goals = prev.goals.map((g) =>
-          g.id === updated.id ? updated : g,
-        );
-        syncGoals(goals, prev.activeGoalId);
-        return { ...prev, goals };
-      });
+      userMutatedGoalsRef.current = true;
+      const prev = userStateRef.current;
+      const goals = prev.goals.map((g) => (g.id === updated.id ? updated : g));
+      const next = { ...prev, goals };
+      userStateRef.current = next;
+      setUserState(next);
+      syncGoals(goals, prev.activeGoalId);
     },
     [syncGoals],
   );
 
   const handleCreateGoal = useCallback(
     (created: CollectionGoal) => {
-      setUserState((prev) => {
-        const goals = [...prev.goals, created];
-        syncGoals(goals, created.id);
-        return { ...prev, goals, activeGoalId: created.id };
-      });
+      userMutatedGoalsRef.current = true;
+      const prev = userStateRef.current;
+      const goals = [...prev.goals, created];
+      const next = { ...prev, goals, activeGoalId: created.id };
+      userStateRef.current = next;
+      setUserState(next);
+      syncGoals(goals, created.id);
       showToast(`Objetivo "${created.name}" creado ✓`);
     },
     [showToast, syncGoals],
@@ -1517,14 +2450,16 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
   const handleDeleteGoal = useCallback(
     (goalId: string) => {
-      setUserState((prev) => {
-        if (prev.goals.length <= 1) return prev;
-        const remaining = prev.goals.filter((g) => g.id !== goalId);
-        const nextActive =
-          prev.activeGoalId === goalId ? remaining[0].id : prev.activeGoalId;
-        syncGoals(remaining, nextActive);
-        return { ...prev, goals: remaining, activeGoalId: nextActive };
-      });
+      userMutatedGoalsRef.current = true;
+      const prev = userStateRef.current;
+      if (prev.goals.length <= 1) return;
+      const remaining = prev.goals.filter((g) => g.id !== goalId);
+      const nextActive =
+        prev.activeGoalId === goalId ? remaining[0].id : prev.activeGoalId;
+      const next = { ...prev, goals: remaining, activeGoalId: nextActive };
+      userStateRef.current = next;
+      setUserState(next);
+      syncGoals(remaining, nextActive);
       showToast("Objetivo eliminado");
     },
     [showToast, syncGoals],
@@ -1532,12 +2467,167 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
   const handleSelectGoal = useCallback(
     (goalId: string) => {
-      setUserState((prev) => {
-        syncGoals(prev.goals, goalId);
-        return { ...prev, activeGoalId: goalId };
-      });
+      userMutatedGoalsRef.current = true;
+      const prev = userStateRef.current;
+      const next = { ...prev, activeGoalId: goalId };
+      userStateRef.current = next;
+      setUserState(next);
+      syncGoals(prev.goals, goalId);
     },
     [syncGoals],
+  );
+
+  const handleChangeVariantDisplayMode = useCallback(
+    (mode: VariantDisplayMode) => {
+      const next = { ...preferencesRef.current, variantDisplayMode: mode };
+      preferencesRef.current = next;
+      setPreferences(next);
+      saveLocalPreferences(next);
+      showToast(
+        mode === "separated"
+          ? "Mostrando variantes como tarjetas separadas"
+          : "Mostrando variantes agrupadas en cada ficha",
+      );
+    },
+    [showToast],
+  );
+
+  const handleQuickThemeChange = useCallback(
+    (accent: ThemeAccent) => {
+      const next = { ...preferencesRef.current, themeAccent: accent };
+      preferencesRef.current = next;
+      setPreferences(next);
+      saveLocalPreferences(next);
+      if (user) {
+        const supabase = getSupabaseBrowserClient();
+        if (supabase) {
+          void runCloudSync(
+            () => saveUserProfile(supabase, user.id, next),
+            "Error guardando tema",
+          );
+        }
+      }
+    },
+    [user, runCloudSync],
+  );
+
+  const openCollectionsModal = useCallback(
+    (tab: CollectionsTab = "library") => {
+      setCollectionsInitialTab(tab);
+      setCollectionsModalOpen(true);
+    },
+    [],
+  );
+
+  const handleImportCollectionPacks = useCallback(
+    async (packs: CollectionPack[], conflictMode: "replace" | "merge") => {
+      const importedIds: string[] = [];
+      for (const pack of packs) {
+        const saved = await saveImportedCollection(pack, conflictMode);
+        importedIds.push(saved.id);
+      }
+      const nextStored = await loadImportedCollections();
+      setImportedPacks(nextStored);
+      setDisabledCollectionIds((prev) => {
+        const next = new Set(prev);
+        for (const id of importedIds) next.delete(id);
+        saveDisabledCollectionIds([...next]);
+        return next;
+      });
+      showToast(
+        packs.length === 1
+          ? `Colección "${packs[0].collection.name}" importada (${packs[0].items.length} artículos) ✓`
+          : `${packs.length} colecciones importadas y activadas ✓`,
+      );
+    },
+    [showToast],
+  );
+
+  const handleToggleCollectionEnabled = useCallback(
+    async (collectionId: string, enabled: boolean) => {
+      const targetCol = allCollections.find((c) => c.id === collectionId);
+      setDisabledCollectionIds((prev) => {
+        const next = new Set(prev);
+        if (enabled) next.delete(collectionId);
+        else next.add(collectionId);
+        saveDisabledCollectionIds([...next]);
+        return next;
+      });
+      if (importedPacks.some((p) => p.id === collectionId)) {
+        await setImportedCollectionEnabled(collectionId, enabled);
+        setImportedPacks((prev) =>
+          prev.map((p) =>
+            p.id === collectionId ? { ...p, enabled } : p,
+          ),
+        );
+      }
+      if (!enabled && targetCol && filters.brand === targetCol.name) {
+        setFilters((prev) => ({
+          ...prev,
+          brand: "all",
+          character: "all",
+          line: "all",
+          generation: "all",
+          year: "all",
+          provider: "all",
+        }));
+      }
+      showToast(
+        enabled
+          ? `Colección "${targetCol?.name || collectionId}" activada ✓`
+          : `Colección "${targetCol?.name || collectionId}" ocultada`,
+      );
+    },
+    [allCollections, importedPacks, filters.brand, showToast],
+  );
+
+  const handleUpdateImportedCollectionMeta = useCallback(
+    async (collectionId: string, patch: Partial<CollectionDefinition>) => {
+      const prevCol = allCollections.find((c) => c.id === collectionId);
+      const updated = await updateImportedCollectionMeta(collectionId, patch);
+      if (!updated) return;
+      setImportedPacks((prev) =>
+        prev.map((p) => (p.id === collectionId ? updated : p)),
+      );
+      if (
+        prevCol &&
+        patch.name &&
+        filters.brand === prevCol.name &&
+        patch.name !== prevCol.name
+      ) {
+        setFilters((prev) => ({ ...prev, brand: patch.name! }));
+      }
+      showToast(`Colección "${updated.pack.collection.name}" actualizada ✓`);
+    },
+    [allCollections, filters.brand, showToast],
+  );
+
+  const handleDeleteImportedCollection = useCallback(
+    async (collectionId: string) => {
+      const targetCol = allCollections.find((c) => c.id === collectionId);
+      await deleteImportedCollection(collectionId);
+      setImportedPacks((prev) => prev.filter((p) => p.id !== collectionId));
+      setDisabledCollectionIds((prev) => {
+        if (!prev.has(collectionId)) return prev;
+        const next = new Set(prev);
+        next.delete(collectionId);
+        saveDisabledCollectionIds([...next]);
+        return next;
+      });
+      if (targetCol && filters.brand === targetCol.name) {
+        setFilters((prev) => ({
+          ...prev,
+          brand: "all",
+          character: "all",
+          line: "all",
+          generation: "all",
+          year: "all",
+          provider: "all",
+        }));
+      }
+      showToast("Colección eliminada");
+    },
+    [allCollections, filters.brand, showToast],
   );
 
   const handleSavePreferences = useCallback(
@@ -1547,69 +2637,82 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         applyPreferencesToView(nextPrefs);
         saveLocalPreferences(nextPrefs);
         if (user) {
-          setSyncState("syncing");
-          let ok = false;
-          if (prismaConfigured) {
-            const res = await savePreferencesAction(nextPrefs);
-            ok = res.ok;
-          }
-          if (!ok) {
-            const supabase = getSupabaseBrowserClient();
-            if (supabase) {
-              ok = await saveUserProfile(supabase, user.id, nextPrefs);
+          const supabase = getSupabaseBrowserClient();
+          if (supabase) {
+            const res = await runCloudSync(
+              () => saveUserProfile(supabase, user.id, nextPrefs),
+              "Error guardando preferencias",
+            );
+            if (res.ok) {
+              showToast("Preferencias guardadas en Supabase ☁️");
             }
+            return;
           }
-          setSyncState("synced");
-          showToast(
-            ok
-              ? "Preferencias guardadas en PostgreSQL (Prisma 8) ☁️"
-              : "Preferencias guardadas localmente",
-          );
-          return;
         }
         showToast("Preferencias guardadas ✓");
       } finally {
         setSavingPrefs(false);
       }
     },
-    [user, prismaConfigured, applyPreferencesToView, showToast],
+    [user, applyPreferencesToView, runCloudSync, showToast],
   );
 
   const handleForceSyncToCloud = useCallback(async () => {
     if (!user) return;
-    setSyncState("syncing");
-    try {
-      const ok = prismaConfigured
-        ? (await pushFullStateAction(userStateRef.current)).ok
-        : false;
-      if (!ok) {
-        const supabase = getSupabaseBrowserClient();
-        if (supabase) {
-          await pushFullStateToCloud(supabase, user.id, userStateRef.current);
-        }
-      }
-      setSyncState("synced");
-      showToast("Colección sincronizada con PostgreSQL ☁️");
-    } catch {
-      setSyncState("local");
-      showToast("Error al sincronizar con Supabase");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const res = await runCloudSync(
+      () => pushFullStateToCloud(supabase, user.id, userStateRef.current),
+      "Error al sincronizar con Supabase",
+    );
+    if (res.ok) {
+      showToast("Colección sincronizada con Supabase ☁️");
     }
-  }, [user, prismaConfigured, showToast]);
+  }, [user, runCloudSync, showToast]);
 
   const handleSignOut = useCallback(async () => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     await supabase.auth.signOut();
+    hydratedUserIdRef.current = null;
+    pendingSyncsRef.current = 0;
     setUser(null);
     setSyncState("local");
     showToast("Sesión cerrada");
   }, [showToast]);
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    const currentPhotos = userPhotosRef.current;
+    const exportedPhotos: UserPhotoRecord[] = [];
+    let failedPhotos = 0;
+
+    for (const photo of currentPhotos) {
+      if (photo.dataUrl.startsWith("data:")) {
+        exportedPhotos.push({ ...photo, storagePath: undefined });
+        continue;
+      }
+      if (photo.dataUrl.startsWith("http")) {
+        try {
+          const res = await fetch(photo.dataUrl);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const blob = await res.blob();
+          const dataUrl = await blobToDataUrl(blob);
+          exportedPhotos.push({
+            ...photo,
+            dataUrl,
+            thumbUrl: dataUrl,
+            storagePath: undefined,
+          });
+        } catch {
+          failedPhotos += 1;
+        }
+      }
+    }
+
     const bundle = {
-      ...userState,
+      ...userStateRef.current,
       preferences,
-      userPhotos: userPhotos.filter((p) => p.dataUrl.startsWith("data:")),
+      userPhotos: exportedPhotos,
     };
     const blob = new Blob([JSON.stringify(bundle, null, 2)], {
       type: "application/json",
@@ -1619,7 +2722,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     a.download = `mi_coleccion_munecas_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-    showToast("Respaldo exportado en JSON ✓");
+    showToast(
+      failedPhotos > 0
+        ? `Respaldo exportado (${failedPhotos} fotos no se pudieron descargar) ✓`
+        : "Respaldo exportado en JSON ✓",
+    );
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1634,36 +2741,73 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         >;
         const parsed = parseUserState(
           raw,
-          catalog.coreCharacters,
-          catalog.brands,
+          mergedCoreCharacters,
+          mergedBrands,
+          activeCollections,
         );
+        userStateRef.current = parsed;
         setUserState(parsed);
 
-        if (user) {
-          setSyncState("syncing");
-          const ok = prismaConfigured
-            ? (await pushFullStateAction(parsed)).ok
-            : false;
-          if (!ok) {
-            const supabase = getSupabaseBrowserClient();
-            if (supabase) {
-              await pushFullStateToCloud(supabase, user.id, parsed);
-            }
+        const supabase = user ? getSupabaseBrowserClient() : null;
+        if (user && supabase) {
+          const pushRes = await runCloudSync(
+            () => pushFullStateToCloud(supabase, user.id, parsed),
+            "Error importando colección a Supabase",
+          );
+          if (!pushRes.ok) {
+            e.target.value = "";
+            return;
           }
-          setSyncState("synced");
         }
 
-        if (Array.isArray(raw.userPhotos) && !user) {
+        if (Array.isArray(raw.userPhotos)) {
           const importedPhotos = sanitizeImportedPhotos(raw.userPhotos);
-          await replaceAllUserPhotos(importedPhotos);
-          setUserPhotos(importedPhotos);
-          showToast(
-            `Respaldo importado con ${importedPhotos.length} fotos propias ✓`,
-          );
+          if (user && supabase) {
+            const dataPhotos = importedPhotos.filter((p) =>
+              p.dataUrl.startsWith("data:image/"),
+            );
+            const uploaded: UserPhotoRecord[] = [];
+            let failedPhotos = 0;
+            if (dataPhotos.length > 0) {
+              pendingSyncsRef.current += 1;
+              setSyncState("syncing");
+              for (const photo of dataPhotos) {
+                const upRes = await uploadUserPhotoToCloud(
+                  supabase,
+                  user.id,
+                  photo,
+                );
+                if (upRes.ok) uploaded.push(upRes.data);
+                else failedPhotos += 1;
+              }
+              pendingSyncsRef.current = Math.max(0, pendingSyncsRef.current - 1);
+              if (failedPhotos > 0) setSyncState("error");
+              else if (pendingSyncsRef.current === 0) setSyncState("synced");
+            }
+            if (uploaded.length > 0) {
+              const byId = new Map(userPhotosRef.current.map((p) => [p.id, p]));
+              for (const u of uploaded) byId.set(u.id, u);
+              const merged = [...byId.values()];
+              userPhotosRef.current = merged;
+              setUserPhotos(merged);
+            }
+            showToast(
+              failedPhotos > 0
+                ? `Respaldo importado (${uploaded.length} fotos en Supabase, ${failedPhotos} fallaron)`
+                : `Respaldo importado en Supabase${uploaded.length ? ` con ${uploaded.length} fotos` : ""} ☁️`,
+            );
+          } else {
+            await replaceAllUserPhotos(importedPhotos);
+            userPhotosRef.current = importedPhotos;
+            setUserPhotos(importedPhotos);
+            showToast(
+              `Respaldo importado con ${importedPhotos.length} fotos propias ✓`,
+            );
+          }
         } else {
           showToast(
             user
-              ? "Respaldo importado y guardado en PostgreSQL ☁️"
+              ? "Respaldo importado y guardado en Supabase ☁️"
               : "Respaldo importado correctamente ✓",
           );
         }
@@ -1714,7 +2858,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         ...prev,
         [res.data.dollId]: res.data,
       }));
-      showToast("Cambios del catálogo guardados en PostgreSQL ☁️");
+      showToast("Cambios del catálogo guardados en Supabase ☁️");
       return true;
     },
     [supabaseConfigured, showToast],
@@ -1748,7 +2892,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         delete next[dollId];
         return next;
       });
-      showToast("Ficha restaurada en PostgreSQL ✓");
+      showToast("Ficha restaurada en Supabase ✓");
       return true;
     },
     [supabaseConfigured, showToast],
@@ -1759,7 +2903,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       targetDollId: string,
       entries: {
         childDollId: string;
-        mode: "images" | "variant";
+        mode: MergeMode;
         variantLabel?: string;
       }[],
     ): Promise<boolean> => {
@@ -1815,7 +2959,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       const fresh = await loadCatalogOverridesAction();
       setOverrides(fresh);
       showToast(
-        `${entries.length} ${entries.length === 1 ? "ficha agrupada" : "fichas agrupadas"} en PostgreSQL ☁️`,
+        `${entries.length} ${entries.length === 1 ? "ficha agrupada" : "fichas agrupadas"} en Supabase ☁️`,
       );
       return true;
     },
@@ -1856,6 +3000,90 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     filters.year !== "all",
   ].filter(Boolean).length;
 
+  const activeFilterPills = useMemo(() => {
+    const pills: { key: string; label: string; onClear: () => void }[] = [];
+    if (filters.brand !== "all") {
+      pills.push({
+        key: "brand",
+        label: `Colección: ${filters.brand}`,
+        onClear: () =>
+          setFilters((prev) => ({
+            ...prev,
+            brand: "all",
+            provider: "all",
+            generation: "all",
+            year: "all",
+            character: "all",
+            line: "all",
+          })),
+      });
+    }
+    if (filters.character !== "all") {
+      pills.push({
+        key: "character",
+        label: `Personaje: ${filters.character}`,
+        onClear: () => setFilters((prev) => ({ ...prev, character: "all" })),
+      });
+    }
+    if (filters.line !== "all") {
+      pills.push({
+        key: "line",
+        label: `Línea: ${filters.line}`,
+        onClear: () => setFilters((prev) => ({ ...prev, line: "all" })),
+      });
+    }
+    if (filters.generation !== "all") {
+      pills.push({
+        key: "generation",
+        label: `Era: ${filters.generation}`,
+        onClear: () => setFilters((prev) => ({ ...prev, generation: "all" })),
+      });
+    }
+    if (filters.year !== "all") {
+      pills.push({
+        key: "year",
+        label: `Año: ${filters.year}`,
+        onClear: () => setFilters((prev) => ({ ...prev, year: "all" })),
+      });
+    }
+    if (filters.provider !== "all") {
+      pills.push({
+        key: "provider",
+        label: `Proveedor: ${filters.provider}`,
+        onClear: () => setFilters((prev) => ({ ...prev, provider: "all" })),
+      });
+    }
+    if (filters.status !== "all") {
+      const statusLabels: Record<StatusFilter, string> = {
+        all: "Todas",
+        "goal-all": "En mi objetivo",
+        "goal-missing": "Faltan del objetivo",
+        "goal-owned": "Conseguidas del objetivo",
+        "with-photos": "Con mis fotos",
+        owned: "La tengo",
+        displayed: "Expuestas",
+        stored: "Guardadas",
+        wish: "Wishlist",
+        fav: "Favoritas",
+        missing: "Me faltan",
+        collector: "Solo Collector",
+      };
+      pills.push({
+        key: "status",
+        label: `Estado: ${statusLabels[filters.status]}`,
+        onClear: () => setFilters((prev) => ({ ...prev, status: "all" })),
+      });
+    }
+    if (filters.query.trim()) {
+      pills.push({
+        key: "query",
+        label: `Busca: "${filters.query.trim()}"`,
+        onClear: () => setFilters((prev) => ({ ...prev, query: "" })),
+      });
+    }
+    return pills;
+  }, [filters]);
+
   const totalFilteredPhotos = useMemo(
     () => filteredItems.reduce((acc, i) => acc + i.count, 0),
     [filteredItems],
@@ -1877,263 +3105,402 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const greetingName =
     preferences.displayName.trim() || (user ? user.email.split("@")[0] : "");
 
+  const handleRandomPick = useCallback(() => {
+    const pool = filteredItems.length ? filteredItems : items;
+    if (!pool.length) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    handleOpenDoll(pick.id, 0);
+  }, [filteredItems, items, handleOpenDoll]);
+
+  const mobileDensity: "s" | "m" | "l" =
+    cardMin <= 195 ? "s" : cardMin >= 290 ? "l" : "m";
+
   return (
     <div
       className="app-shell"
       data-theme={preferences.themeAccent}
+      data-density={mobileDensity}
       style={{ "--card-min": `${cardMin}px` } as React.CSSProperties}
     >
-      {/* HERO */}
-      <header className="hero">
-        <div className="hero-top">
-          <div className="brand-wrap">
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span className="eyebrow">
-                {catalog.eyebrow ||
-                  "✦ REGISTRO DE COLECCIONES · NEXT.JS + SUPABASE"}
-              </span>
-              <span className={`sync-pill sync-${syncState}`}>
-                {syncState === "synced" ? (
-                  <>
-                    <Cloud size={12} /> Sincronizado
-                  </>
-                ) : syncState === "syncing" ? (
-                  <>
-                    <Cloud size={12} /> Guardando...
-                  </>
-                ) : (
-                  <>
-                    <CloudOff size={12} /> Modo local
-                  </>
-                )}
-              </span>
-            </div>
-            <h1>{catalog.title}</h1>
-            <p className="hero-sub">
-              {greetingName ? `Hola, ${greetingName} · ` : ""}
-              {catalogLoading
-                ? "Cargando catálogo de Bratz y Monster High..."
-                : `${items.length} productos y ${totalImagesAll} URLs de imágenes originales${
-                    catalog.generatedAt ? ` · Actualizado ${catalog.generatedAt}` : ""
-                  }`}
-            </p>
-          </div>
+      <input
+        ref={importRef}
+        type="file"
+        accept="application/json"
+        hidden
+        onChange={handleImportFile}
+      />
 
-          <div className="hero-actions">
+      {/* COMPACT EDITORIAL TOPBAR */}
+      <header className="top-bar">
+        <div className="top-bar-left">
+          <h1 className="top-bar-title">
+            {filters.brand !== "all"
+              ? filters.brand
+              : activeCollections.length === 1
+                ? activeCollections[0].name
+                : "Collector Archive"}
+          </h1>
+          <div className="top-bar-meta">
+            <span className="top-bar-count">
+              {catalogLoading ? "Cargando..." : `${items.length} piezas`}
+            </span>
+            <span className={`sync-pill sync-${syncState}`}>
+              {syncState === "synced" ? (
+                <>
+                  <Cloud size={11} /> Sincronizado
+                </>
+              ) : syncState === "syncing" ? (
+                <>
+                  <Cloud size={11} /> Guardando...
+                </>
+              ) : syncState === "error" ? (
+                <>
+                  <CloudOff size={11} /> Error
+                </>
+              ) : (
+                <>
+                  <CloudOff size={11} /> Local
+                </>
+              )}
+            </span>
+          </div>
+        </div>
+
+        <div className="top-bar-actions">
+          <div className="mobile-top-actions">
+            <button
+              type="button"
+              className={`mob-top-pill ${statsAccordionOpen && section === "catalog" ? "active" : ""}`}
+              aria-label="Objetivo y resumen"
+              title="Objetivo y progreso"
+              onClick={() => {
+                triggerLightHaptic(6);
+                if (section === "catalog") {
+                  setStatsAccordionOpen((v) => !v);
+                } else {
+                  setGoalModalOpen(true);
+                }
+              }}
+            >
+              <Target size={14} />
+              <span>{goalProgress.percent}%</span>
+            </button>
+
+            <button
+              type="button"
+              className="mob-top-icon-btn mob-top-accent"
+              aria-label="Subir fotos"
+              title="Subir mis fotos"
+              onClick={() => {
+                triggerLightHaptic(6);
+                setUploadModalOpen(true);
+              }}
+            >
+              <Camera size={16} />
+            </button>
+
+            {userState.shop.enabled && (
+              <button
+                type="button"
+                className={`mob-top-icon-btn ${section === "purchases" ? "active" : ""}`}
+                aria-label="Compras del mes"
+                title="Compras por mes"
+                onClick={() => {
+                  triggerLightHaptic(6);
+                  setSection("purchases");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                <CalendarDays size={16} />
+              </button>
+            )}
+
             {isAdmin && (
               <button
                 type="button"
-                className="btn btn-admin"
-                title="Panel Admin: editar, agrupar, variantes y proveedores"
+                className="mob-top-icon-btn"
+                aria-label="Panel Admin"
+                title="Panel Admin"
                 onClick={() => handleOpenAdminForDoll(null)}
               >
-                <Shield size={15} /> Admin
-                {Object.keys(overrides).length > 0
-                  ? ` (${Object.keys(overrides).length})`
-                  : ""}
+                <Shield size={16} />
               </button>
             )}
-            {user ? (
-              <button
-                type="button"
-                className="btn btn-account"
-                onClick={() => setPrefsModalOpen(true)}
-                title={`Cuenta: ${user.email}`}
-              >
-                <User size={15} />
-                <span>{greetingName || "Mi cuenta"}</span>
-              </button>
+          </div>
+
+          <button
+            type="button"
+            className={`goal-pill-trigger desktop-only-action ${statsAccordionOpen ? "active" : ""}`}
+            aria-expanded={statsAccordionOpen}
+            title="Ver estadísticas y progreso del objetivo"
+            onClick={() => setStatsAccordionOpen((v) => !v)}
+          >
+            <Target size={13} />
+            <span>Objetivo · {goalProgress.percent}%</span>
+            <span className="goal-pill-bar" aria-hidden="true">
+              <span style={{ width: `${goalProgress.percent}%` }} />
+            </span>
+            {statsAccordionOpen ? (
+              <ChevronUp size={13} />
             ) : (
-              <button
-                type="button"
-                className="btn btn-account"
-                onClick={() => setAuthModalOpen(true)}
-              >
-                <LogIn size={15} /> Iniciar sesión
-              </button>
+              <ChevronDown size={13} />
             )}
-            <button
-              type="button"
-              className="btn btn-ghost"
-              title="Preferencias de usuario y tema"
-              onClick={() => setPrefsModalOpen(true)}
-            >
-              <Settings size={15} /> Preferencias
-            </button>
-            <button
-              type="button"
-              className="btn btn-pink"
-              onClick={() => setUploadModalOpen(true)}
-            >
-              <Camera size={15} /> Subir mis fotos
-              {userPhotos.length > 0 ? ` (${userPhotos.length})` : ""}
-            </button>
-            <button
-              type="button"
-              className="btn btn-cyan"
-              onClick={() => setGoalModalOpen(true)}
-            >
-              <Target size={15} /> Objetivo
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              title="Abrir una muñeca al azar"
-              onClick={() => {
-                const pool = filteredItems.length ? filteredItems : items;
-                if (!pool.length) return;
-                const pick = pool[Math.floor(Math.random() * pool.length)];
-                handleOpenDoll(pick.id, 0);
-              }}
-            >
-              <Shuffle size={15} /> Sorpréndeme
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              title="Exportar tu checklist, notas y objetivos en JSON"
-              onClick={handleExport}
-            >
-              <Download size={15} /> Exportar
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              title="Importar respaldo JSON"
-              onClick={() => importRef.current?.click()}
-            >
-              <Upload size={15} /> Importar
-            </button>
-            <input
-              ref={importRef}
-              type="file"
-              accept="application/json"
-              hidden
-              onChange={handleImportFile}
-            />
-          </div>
-        </div>
+          </button>
 
-        {/* STATS + ACTIVE GOAL TRACKER */}
-        <div className="stats-grid">
-          <div className="stat-card">
-            <span className="stat-val">{items.length}</span>
-            <span className="stat-label">Muñecas / Productos</span>
-          </div>
-          <div className="stat-card">
-            <span className="stat-val">
-              {totalImagesAll}
-              {userPhotos.length > 0 && (
-                <span className="stat-sub"> +{userPhotos.length} 📷</span>
-              )}
-            </span>
-            <span className="stat-label">Fotos en galería</span>
-          </div>
-          <div className="stat-card">
-            <span className="stat-val">
-              {globalOwnedCount}
-              <span className="stat-sub"> / {globalWishCount} ♡</span>
-            </span>
-            <span className="stat-label">Conseguidas / Wishlist</span>
-          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm desktop-only-action"
+            title="Subir, generar con IA o gestionar colecciones"
+            onClick={() => openCollectionsModal("library")}
+          >
+            <FolderPlus size={14} /> Colecciones ({activeCollections.length})
+          </button>
 
-          <div className="stat-card goal-hero-card">
-            <div className="goal-hero-top">
-              <div className="goal-hero-title">
-                <Target size={15} className="goal-hero-icon" />
-                <select
-                  className="goal-inline-select"
-                  aria-label="Cambiar objetivo activo"
-                  value={activeGoal.id}
-                  onChange={(e) => handleSelectGoal(e.target.value)}
-                >
-                  {userState.goals.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      Objetivo: {g.name}
-                    </option>
-                  ))}
-                </select>
-                <span className="goal-type-pill">
-                  {getGoalTypeLabel(activeGoal.type)}
-                </span>
-              </div>
-              <div className="goal-hero-right">
-                <strong className="goal-pct-badge">
-                  {goalProgress.percent}%
-                </strong>
-                <button
-                  type="button"
-                  className="mini-btn"
-                  onClick={() => setGoalModalOpen(true)}
-                >
-                  <SlidersHorizontal size={12} /> Configurar
-                </button>
-              </div>
-            </div>
+          <button
+            type="button"
+            className="btn btn-pink btn-sm desktop-only-action"
+            onClick={() => setUploadModalOpen(true)}
+          >
+            <Camera size={14} /> Subir fotos
+            {userPhotos.length > 0 ? ` (${userPhotos.length})` : ""}
+          </button>
 
-            <div className="progress-track">
-              <div
-                className="progress-fill"
-                style={{ width: `${goalProgress.percent}%` }}
-              />
-            </div>
+          {isAdmin && (
+            <button
+              type="button"
+              className="btn btn-admin btn-sm desktop-only-action"
+              title="Panel Admin: editar, unir fichas y variantes"
+              onClick={() => handleOpenAdminForDoll(null)}
+            >
+              <Shield size={14} /> Admin
+              {Object.keys(overrides).length > 0
+                ? ` (${Object.keys(overrides).length})`
+                : ""}
+            </button>
+          )}
 
-            <div className="goal-hero-foot">
-              <span>
-                <strong>
-                  {goalProgress.ownedCount} / {goalProgress.total}
-                </strong>{" "}
-                conseguidas ·{" "}
-                {goalProgress.missingCount > 0
-                  ? `faltan ${goalProgress.missingCount}`
-                  : goalProgress.total > 0
-                    ? "¡Completado! ✦"
-                    : "sin muñecas seleccionadas"}
-              </span>
-              <div className="goal-hero-quick">
-                <button
-                  type="button"
-                  className={`mini-btn ${
-                    filters.status === "goal-all" ? "active" : ""
-                  }`}
-                  onClick={() =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      status: prev.status === "goal-all" ? "all" : "goal-all",
-                    }))
-                  }
-                >
-                  Solo objetivo
-                </button>
-                <button
-                  type="button"
-                  className={`mini-btn ${
-                    filters.status === "goal-missing" ? "active" : ""
-                  }`}
-                  onClick={() =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      status:
-                        prev.status === "goal-missing" ? "all" : "goal-missing",
-                    }))
-                  }
-                >
-                  Solo faltantes ({goalProgress.missingCount})
-                </button>
-              </div>
-            </div>
-          </div>
+          <button
+            type="button"
+            className="btn btn-account btn-sm desktop-only-action"
+            aria-label="Abrir menú y ajustes"
+            onClick={() => setToolsSheetOpen(true)}
+          >
+            <SlidersHorizontal size={14} />
+            <span>{greetingName || "Menú"}</span>
+          </button>
         </div>
       </header>
 
-      {/* TOOLBAR */}
-      <section className="toolbar" aria-label="Filtros y controles">
+      <PwaStatusBars
+        isOnline={pwa.isOnline}
+        shouldShowBanner={pwa.shouldShowBanner}
+        canPromptInstall={pwa.canPromptInstall}
+        onPromptInstall={() => void pwa.promptInstall()}
+        onDismissBanner={pwa.dismissBanner}
+      />
+
+      {/* SECTION SWITCHER (CATALOG / COLLECTION / WISHLIST / PURCHASES / SHOP) */}
+      <nav className="app-mode-tabs" aria-label="Secciones principales">
+        <button
+          type="button"
+          className={`app-mode-tab ${section === "catalog" ? "active" : ""}`}
+          onClick={() => setSection("catalog")}
+        >
+          <Compass size={14} /> Archivo
+        </button>
+        <button
+          type="button"
+          className={`app-mode-tab ${section === "collection" ? "active" : ""}`}
+          onClick={() => setSection("collection")}
+        >
+          <Heart size={14} /> Mi Colección{" "}
+          <span className="mode-tab-count">{globalOwnedCount}</span>
+        </button>
+        <button
+          type="button"
+          className={`app-mode-tab ${section === "wishlist" ? "active" : ""}`}
+          onClick={() => setSection("wishlist")}
+        >
+          <Sparkles size={14} /> Wishlist{" "}
+          <span className="mode-tab-count">{globalWishCount}</span>
+        </button>
+        <button
+          type="button"
+          className={`app-mode-tab ${section === "purchases" ? "active" : ""}`}
+          onClick={() => setSection("purchases")}
+        >
+          <CalendarDays size={14} /> Compras mes
+          {currentMonthPurchasesSummary.count > 0 && (
+            <span className="mode-tab-count">
+              {formatCurrency(currentMonthPurchasesSummary.total)}
+            </span>
+          )}
+        </button>
+        {userState.shop.enabled ? (
+          <button
+            type="button"
+            className={`app-mode-tab app-mode-shop ${section === "shop" ? "active" : ""}`}
+            onClick={() => setSection("shop")}
+          >
+            <Store size={14} /> {userState.shop.shopName}
+            <span className="mode-tab-count">
+              {formatPoints(userState.shop.pointsBalance)}
+            </span>
+            {dailyClaimInfo.canClaim && (
+              <span
+                className="mode-tab-dot"
+                title={`+${formatPoints(dailyClaimInfo.pointsAvailable)} disponibles hoy`}
+              />
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="app-mode-tab app-mode-shop-cta"
+            onClick={() => {
+              handleToggleShopEnabled(true);
+              setSection("collection");
+            }}
+          >
+            <Store size={14} /> Activar Tienda Propia
+          </button>
+        )}
+      </nav>
+
+      {/* COLLAPSIBLE STATS & GOAL ACCORDION (COLLAPSED BY DEFAULT) */}
+      {section === "catalog" && statsAccordionOpen && (
+        <section
+          className="stats-accordion-panel"
+          aria-label="Resumen de colección y objetivo activo"
+        >
+          <div className="stats-grid stats-grid-inline">
+            <div className="stat-card">
+              <span className="stat-val">{items.length}</span>
+              <span className="stat-label">Artículos / Piezas</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-val">
+                {totalImagesAll}
+                {userPhotos.length > 0 && (
+                  <span className="stat-sub"> +{userPhotos.length} 📷</span>
+                )}
+              </span>
+              <span className="stat-label">Fotos en galería</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-val">
+                {globalOwnedCount}
+                <span className="stat-sub"> / {globalWishCount} ♡</span>
+              </span>
+              <span className="stat-label">Conseguidas / Wishlist</span>
+            </div>
+
+            <div className="stat-card goal-hero-card">
+              <div className="goal-hero-top">
+                <div className="goal-hero-title">
+                  <Target size={15} className="goal-hero-icon" />
+                  <select
+                    className="goal-inline-select"
+                    aria-label="Cambiar objetivo activo"
+                    value={activeGoal.id}
+                    onChange={(e) => handleSelectGoal(e.target.value)}
+                  >
+                    {userState.goals.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        Objetivo: {g.name}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="goal-type-pill">
+                    {getGoalTypeLabel(activeGoal.type)}
+                  </span>
+                </div>
+                <div className="goal-hero-right">
+                  <strong className="goal-pct-badge">
+                    {goalProgress.percent}%
+                  </strong>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => setGoalModalOpen(true)}
+                  >
+                    <SlidersHorizontal size={12} /> Configurar
+                  </button>
+                </div>
+              </div>
+
+              <div className="progress-track">
+                <div
+                  className="progress-fill"
+                  style={{ width: `${goalProgress.percent}%` }}
+                />
+              </div>
+
+              <div className="goal-hero-foot">
+                <span>
+                  <strong>
+                    {goalProgress.ownedCount} / {goalProgress.total}
+                  </strong>{" "}
+                  conseguidas ·{" "}
+                  {goalProgress.missingCount > 0
+                    ? `faltan ${goalProgress.missingCount}`
+                    : goalProgress.total > 0
+                      ? "¡Completado! ✦"
+                      : "sin piezas seleccionadas"}
+                </span>
+                <div className="goal-hero-quick">
+                  <button
+                    type="button"
+                    className={`mini-btn ${
+                      filters.status === "goal-all" ? "active" : ""
+                    }`}
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        status:
+                          prev.status === "goal-all" ? "all" : "goal-all",
+                      }))
+                    }
+                  >
+                    Solo objetivo
+                  </button>
+                  <button
+                    type="button"
+                    className={`mini-btn ${
+                      filters.status === "goal-missing" ? "active" : ""
+                    }`}
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        status:
+                          prev.status === "goal-missing"
+                            ? "all"
+                            : "goal-missing",
+                      }))
+                    }
+                  >
+                    Solo faltantes ({goalProgress.missingCount})
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* STICKY GALLERY COMMAND BAR */}
+      {section === "catalog" && (
+      <section className="toolbar toolbar-compact" aria-label="Búsqueda y filtros">
         {hasMultiBrand && (
-          <div className="brand-switcher" role="tablist" aria-label="Franquicia">
+          <div
+            className="brand-switcher brand-switcher-compact"
+            role="tablist"
+            aria-label="Colección"
+          >
             <button
               type="button"
               className={`brand-tab ${filters.brand === "all" ? "active" : ""}`}
-              style={{ "--brand-color": "#ff4db8" } as React.CSSProperties}
+              style={{ "--brand-color": "#e11d74" } as React.CSSProperties}
               onClick={() =>
                 setFilters((prev) => ({
                   ...prev,
@@ -2146,8 +3513,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                 }))
               }
             >
-              ✦ Todas las colecciones{" "}
-              <span className="chip-count">{items.length}</span>
+              ✦ Todas <span className="chip-count">{items.length}</span>
             </button>
             {availableBrands.map((b) => (
               <button
@@ -2155,7 +3521,9 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                 type="button"
                 className={`brand-tab ${filters.brand === b ? "active" : ""}`}
                 style={
-                  { "--brand-color": getBrandColor(b) } as React.CSSProperties
+                  {
+                    "--brand-color": getBrandColor(b, collectionsByName),
+                  } as React.CSSProperties
                 }
                 onClick={() =>
                   setFilters((prev) => ({
@@ -2177,383 +3545,217 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           </div>
         )}
 
-        <div className="toolbar-row">
-          <div className="mobile-search-bar">
-            <div className="search-box">
-              <Search size={15} className="search-icon" />
-              <input
-                ref={searchRef}
-                type="search"
-                value={filters.query}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, query: e.target.value }))
-                }
-                placeholder="Buscar muñeca, personaje, línea, año..."
-                autoComplete="off"
-              />
-              {filters.query && (
-                <button
-                  type="button"
-                  className="search-clear visible"
-                  aria-label="Limpiar búsqueda"
-                  onClick={() => {
-                    setFilters((prev) => ({ ...prev, query: "" }));
-                    searchRef.current?.focus();
-                  }}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              className={`mobile-filter-toggle ${
-                mobileFiltersOpen || activeDrawerFilterCount > 0 ? "active" : ""
-              }`}
-              aria-expanded={mobileFiltersOpen}
-              onClick={() => setMobileFiltersOpen((v) => !v)}
-            >
-              <Filter size={15} />
-              <span>Filtros</span>
-              {activeDrawerFilterCount > 0 && (
-                <span className="mobile-filter-badge">
-                  {activeDrawerFilterCount}
-                </span>
-              )}
-            </button>
+        <div className="command-bar-row">
+          <div className="search-box">
+            <Search size={15} className="search-icon" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={filters.query}
+              onChange={(e) =>
+                setFilters((prev) => ({ ...prev, query: e.target.value }))
+              }
+              aria-label="Buscar una pieza en el catálogo"
+              placeholder="Buscar en el catálogo"
+              autoComplete="off"
+            />
+            {filters.query && (
+              <button
+                type="button"
+                className="search-clear visible"
+                aria-label="Limpiar búsqueda"
+                onClick={() => {
+                  setFilters((prev) => ({ ...prev, query: "" }));
+                  searchRef.current?.focus();
+                }}
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           <div
-            className={`toolbar-filters-panel ${
-              mobileFiltersOpen ? "open" : ""
-            }`}
+            className="segmented desktop-only-control"
+            role="group"
+            aria-label="Modo de variantes"
+            title="Mostrar variantes juntas o separadas en la galería"
           >
-            <select
-              className="ctrl"
-              aria-label="Filtrar por personaje"
-              value={filters.character}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, character: e.target.value }))
+            <button
+              type="button"
+              className={
+                preferences.variantDisplayMode === "grouped" ? "active" : ""
               }
+              onClick={() => handleChangeVariantDisplayMode("grouped")}
             >
-              <option value="all">
-                Todos los personajes ({charCounts.size})
-              </option>
-              {sortedChars.map((c) => (
-                <option key={c} value={c}>
-                  {c} ({charCounts.get(c)})
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="ctrl"
-              aria-label="Filtrar por línea"
-              value={filters.line}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, line: e.target.value }))
-              }
-            >
-              <option value="all">Todas las líneas ({lineCounts.size})</option>
-              {sortedLines.map((l) => (
-                <option key={l} value={l}>
-                  {l} ({lineCounts.get(l)})
-                </option>
-              ))}
-            </select>
-
-            {sortedProviders.length > 0 && (
-              <select
-                className="ctrl"
-                aria-label="Filtrar por proveedor de imágenes"
-                value={filters.provider}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, provider: e.target.value }))
-                }
-              >
-                <option value="all">
-                  Todos los proveedores ({providerCounts.size})
-                </option>
-                {sortedProviders.map((p) => (
-                  <option key={p} value={p}>
-                    {p} ({providerCounts.get(p)})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <select
-              className="ctrl"
-              aria-label="Filtrar por estado"
-              value={filters.status}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  status: e.target.value as StatusFilter,
-                }))
-              }
-            >
-              <option value="all">Estado: Todas</option>
-              <option value="goal-all">
-                ◎ En mi objetivo ({goalProgress.total})
-              </option>
-              <option value="goal-missing">
-                ◎ Faltan del objetivo ({goalProgress.missingCount})
-              </option>
-              <option value="goal-owned">
-                ✓ Conseguidas del objetivo ({goalProgress.ownedCount})
-              </option>
-              <option value="with-photos">
-                📷 Con mis fotos ({dollsWithUserPhotosCount})
-              </option>
-              <option value="owned">
-                ✓ En mi colección ({globalOwnedCount})
-              </option>
-              <option value="wish">♡ En mi Wishlist ({globalWishCount})</option>
-              <option value="fav">★ Favoritas</option>
-              <option value="missing">○ Me faltan (global)</option>
-              <option value="collector">
-                ✦ Solo Collector ({collectorCount})
-              </option>
-            </select>
-
-            {sortedGens.length > 0 && (
-              <select
-                className="ctrl"
-                aria-label="Filtrar por generación o era"
-                value={filters.generation}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, generation: e.target.value }))
-                }
-              >
-                <option value="all">Todas las eras ({genCounts.size})</option>
-                {sortedGens.map((g) => (
-                  <option key={g} value={g}>
-                    {g} ({genCounts.get(g)})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {sortedYears.length > 0 && (
-              <select
-                className="ctrl"
-                aria-label="Filtrar por año"
-                value={filters.year}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, year: e.target.value }))
-                }
-              >
-                <option value="all">Todos los años ({yearCounts.size})</option>
-                {sortedYears.map((y) => (
-                  <option key={y} value={y}>
-                    {y} ({yearCounts.get(y)})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <select
-              className="ctrl"
-              aria-label="Ordenar por"
-              value={filters.sort}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  sort: e.target.value as SortMode,
-                }))
-              }
-            >
-              <option value="title-asc">Orden: A → Z</option>
-              <option value="title-desc">Orden: Z → A</option>
-              {sortedYears.length > 0 && (
-                <option value="year-desc">Año: Más recientes</option>
-              )}
-              {sortedYears.length > 0 && (
-                <option value="year-asc">Año: Más antiguos</option>
-              )}
-              <option value="photos-desc">Más fotos primero</option>
-              <option value="character">Por Personaje</option>
-              <option value="line">Por Línea</option>
-            </select>
-
-            <div className="segmented" role="tablist" aria-label="Modo de vista">
-              {(
-                [
-                  ["grid", "Cuadrícula"],
-                  ["character", "Personaje"],
-                  ["line", "Línea"],
-                  ...(sortedYears.length > 0
-                    ? ([["year", "Año"]] as [ViewMode, string][])
-                    : []),
-                ] as [ViewMode, string][]
-              ).map(([view, label]) => (
-                <button
-                  key={view}
-                  type="button"
-                  className={filters.view === view ? "active" : ""}
-                  onClick={() => setFilters((prev) => ({ ...prev, view }))}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* QUICK CHIPS */}
-        <div className="chips-row">
-          <button
-            type="button"
-            className={`chip ${
-              filters.character === "all" && filters.status === "all"
-                ? "active"
-                : ""
-            }`}
-            style={{ "--chip-accent": "#ff2593" } as React.CSSProperties}
-            onClick={() =>
-              setFilters((prev) => ({
-                ...prev,
-                character: "all",
-                status: "all",
-              }))
-            }
-          >
-            <span className="chip-dot" />
-            Todas <span className="chip-count">{brandScopedItems.length}</span>
-          </button>
-
-          {catalog.coreCharacters
-            .filter((c) => charCounts.has(c))
-            .map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={`chip ${filters.character === c ? "active" : ""}`}
-                style={
-                  { "--chip-accent": getCharColor(c) } as React.CSSProperties
-                }
-                onClick={() =>
-                  setFilters((prev) => ({
-                    ...prev,
-                    character: prev.character === c ? "all" : c,
-                  }))
-                }
-              >
-                <span className="chip-dot" />
-                {c} <span className="chip-count">{charCounts.get(c)}</span>
-              </button>
-            ))}
-
-          <button
-            type="button"
-            className={`chip ${filters.status === "goal-all" ? "active" : ""}`}
-            style={{ "--chip-accent": "#48d1ff" } as React.CSSProperties}
-            onClick={() =>
-              setFilters((prev) => ({
-                ...prev,
-                status: prev.status === "goal-all" ? "all" : "goal-all",
-              }))
-            }
-          >
-            <span className="chip-dot" />◎ Mi objetivo{" "}
-            <span className="chip-count">
-              {goalProgress.ownedCount}/{goalProgress.total}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`chip ${filters.status === "owned" ? "active" : ""}`}
-            style={{ "--chip-accent": "#38e8a8" } as React.CSSProperties}
-            onClick={() =>
-              setFilters((prev) => ({
-                ...prev,
-                status: prev.status === "owned" ? "all" : "owned",
-              }))
-            }
-          >
-            <span className="chip-dot" />✓ La tengo{" "}
-            <span className="chip-count">{globalOwnedCount}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`chip ${filters.status === "wish" ? "active" : ""}`}
-            style={{ "--chip-accent": "#ff69c2" } as React.CSSProperties}
-            onClick={() =>
-              setFilters((prev) => ({
-                ...prev,
-                status: prev.status === "wish" ? "all" : "wish",
-              }))
-            }
-          >
-            <span className="chip-dot" />♡ Wishlist{" "}
-            <span className="chip-count">{globalWishCount}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`chip ${filters.status === "collector" ? "active" : ""}`}
-            style={{ "--chip-accent": "#a855f7" } as React.CSSProperties}
-            onClick={() =>
-              setFilters((prev) => ({
-                ...prev,
-                status: prev.status === "collector" ? "all" : "collector",
-              }))
-            }
-          >
-            <span className="chip-dot" />✦ Collector{" "}
-            <span className="chip-count">{collectorCount}</span>
-          </button>
-        </div>
-      </section>
-
-      {/* RESULTS META */}
-      <div className="results-meta">
-        <div>
-          Mostrando <strong>{filteredItems.length}</strong> de {items.length}{" "}
-          productos · <strong>{totalFilteredPhotos}</strong> fotos
-          {isCustomGoal && (
-            <span className="kbd-hint" style={{ marginLeft: 10 }}>
-              · Pulsa ◎ en cualquier tarjeta para añadir o quitar de &quot;
-              {activeGoal.name}&quot;
-            </span>
-          )}
-        </div>
-        <div className="density-wrap">
-          {hasActiveFilters && (
-            <button type="button" className="mini-btn" onClick={resetFilters}>
-              Limpiar filtros
+              Juntas
             </button>
-          )}
-          <span className="kbd-hint">Tamaño:</span>
-          <div className="segmented">
-            {[
-              [185, "S"],
-              [235, "M"],
-              [310, "L"],
-            ].map(([size, label]) => (
+            <button
+              type="button"
+              className={
+                preferences.variantDisplayMode === "separated" ? "active" : ""
+              }
+              onClick={() => handleChangeVariantDisplayMode("separated")}
+            >
+              Separadas
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`filter-sheet-trigger ${
+              filtersSheetOpen || activeDrawerFilterCount > 0 ? "active" : ""
+            }`}
+            aria-haspopup="dialog"
+            aria-expanded={filtersSheetOpen}
+            onClick={() => setFiltersSheetOpen(true)}
+          >
+            <Filter size={14} />
+            <span>Filtros</span>
+            {activeDrawerFilterCount > 0 && (
+              <span className="filter-count-badge">
+                {activeDrawerFilterCount}
+              </span>
+            )}
+          </button>
+
+          <span className="command-count-pill" title={`${totalFilteredPhotos} fotos en resultados`}>
+            <strong>{filteredItems.length}</strong>
+            {filteredItems.length !== items.length ? ` / ${items.length}` : ""}{" "}
+            piezas
+          </span>
+        </div>
+
+        {activeFilterPills.length > 0 && (
+          <div className="active-filters-strip">
+            {activeFilterPills.map((pill) => (
               <button
-                key={String(size)}
+                key={pill.key}
                 type="button"
-                className={cardMin === size ? "active" : ""}
-                onClick={() => setCardMin(Number(size))}
+                className="active-filter-pill"
+                onClick={pill.onClear}
+                title="Quitar este filtro"
               >
-                {label}
+                <span>{pill.label}</span>
+                <X size={12} />
               </button>
             ))}
+            <button
+              type="button"
+              className="mini-btn"
+              onClick={resetFilters}
+            >
+              Limpiar todo
+            </button>
           </div>
-        </div>
-      </div>
+        )}
 
-      {/* MAIN GALLERY */}
-      <main>
+        {isCustomGoal && (
+          <div className="kbd-hint" style={{ fontSize: "0.76rem" }}>
+            Pulsa ◎ en cualquier tarjeta para añadir o quitar de &quot;
+            {activeGoal.name}&quot;
+          </div>
+        )}
+      </section>
+      )}
+
+      {/* MAIN CONTENT BY SECTION */}
+      {section === "collection" ? (
+        <CollectionManagerView
+          items={items}
+          owned={userState.owned}
+          wish={userState.wish}
+          fav={userState.fav}
+          notes={userState.notes}
+          displayStatus={userState.displayStatus}
+          shopPrices={userState.shopPrices}
+          shop={userState.shop}
+          availableBrands={availableBrands}
+          collectionsByName={collectionsByName}
+          onOpenDoll={(id) => handleOpenDoll(id, 0)}
+          onToggleOwned={toggleOwned}
+          onToggleFav={toggleFav}
+          onSetDisplayStatus={handleSetDisplayStatus}
+          onBulkSetDisplayStatus={handleBulkSetDisplayStatus}
+          onSetShopPrice={handleSetShopPrice}
+          onBulkSetShopPrices={handleBulkSetShopPrices}
+          onToggleShopEnabled={handleToggleShopEnabled}
+          onOpenShop={() => setSection("shop")}
+          onOpenShopSettings={() => setShopSettingsOpen(true)}
+          onGoToCatalog={() => setSection("catalog")}
+          onOpenUploadPhotos={() => setUploadModalOpen(true)}
+          onBuySingleInShop={handleOpenSingleShopCheckout}
+          onOpenVisualWishlist={() => setSection("wishlist")}
+        />
+      ) : section === "wishlist" ? (
+        <WishlistView
+          items={items}
+          wish={userState.wish}
+          notes={userState.notes}
+          wishlistMeta={userState.wishlistMeta}
+          availableBrands={availableBrands}
+          collectionsByName={collectionsByName}
+          onOpenDoll={(id) => handleOpenDoll(id, 0)}
+          onToggleWish={toggleWish}
+          onMarkOwnedOnly={toggleOwned}
+          onMarkAcquiredWithPurchase={handleOpenPurchaseForDoll}
+          onUpdateWishlistMeta={handleUpdateWishlistMeta}
+          onGoToCatalog={() => setSection("catalog")}
+        />
+      ) : section === "purchases" ? (
+        <MonthlyPurchasesView
+          purchases={userState.purchases}
+          items={items}
+          shop={userState.shop}
+          monthlyBudget={userState.monthlyBudget}
+          availableBrands={availableBrands}
+          onOpenAddPurchase={(defaultDate) =>
+            setPurchaseModalState({ open: true, defaultDate })
+          }
+          onEditPurchase={(record) =>
+            setPurchaseModalState({ open: true, editing: record })
+          }
+          onDeletePurchase={handleDeletePurchase}
+          onChangeMonthlyBudget={handleChangeMonthlyBudget}
+          onOpenDoll={(id) => handleOpenDoll(id, 0)}
+        />
+      ) : section === "shop" ? (
+        <ShopView
+          items={items}
+          owned={userState.owned}
+          fav={userState.fav}
+          displayStatus={userState.displayStatus}
+          shopPrices={userState.shopPrices}
+          shop={userState.shop}
+          availableBrands={availableBrands}
+          cartIds={cartIds}
+          onClaimDailyPoints={handleClaimDailyPoints}
+          onToggleCart={(dollId) =>
+            setCartIds((prev) =>
+              prev.includes(dollId)
+                ? prev.filter((id) => id !== dollId)
+                : [...prev, dollId],
+            )
+          }
+          onClearCart={() => setCartIds([])}
+          onCheckoutItems={(purchaseItems) => {
+            setAutoReceiptTx(null);
+            setCheckoutItems(purchaseItems);
+          }}
+          onOpenDoll={(id) => handleOpenDoll(id, 0)}
+          onOpenCollectionManager={() => setSection("collection")}
+          onOpenShopSettings={() => setShopSettingsOpen(true)}
+          onToggleShopEnabled={handleToggleShopEnabled}
+          onReturnDollToStorage={(dollId) =>
+            handleSetDisplayStatus(dollId, "stored")
+          }
+        />
+      ) : (
+      <main className="gallery-main">
         {catalogLoading ? (
           <div className="empty-state">
             <Sparkles size={34} color="#ff69c2" />
             <h3>Cargando registro de colecciones...</h3>
-            <p>Preparando Bratz y Monster High con sus URLs originales.</p>
+            <p>Preparando colecciones, variantes e imágenes originales.</p>
           </div>
         ) : catalogError ? (
           <div className="empty-state">
@@ -2564,10 +3766,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         ) : !filteredItems.length ? (
           <div className="empty-state">
             <Sparkles size={36} color="#ff69c2" />
-            <h3>No hay muñecas que coincidan</h3>
+            <h3>No hay artículos que coincidan</h3>
             <p>
-              Prueba quitando algún filtro, ajustando tu objetivo de colección o
-              subiendo tus propias fotos.
+              Prueba quitando algún filtro, ajustando tu objetivo de colección,
+              subiendo una nueva colección o añadiendo tus propias fotos.
             </p>
             <div
               style={{
@@ -2600,6 +3802,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                 key={item.id}
                 item={item}
                 showBrand={hasMultiBrand}
+                collectionsByName={collectionsByName}
                 isAdmin={isAdmin}
                 owned={Boolean(userState.owned[item.id])}
                 wish={Boolean(userState.wish[item.id])}
@@ -2610,6 +3813,16 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                 showGoalBadge={showGoalBadgesOnCards}
                 userPhotoCount={photosByDollId.get(item.id)?.length || 0}
                 note={(userState.notes[item.id] || "").trim()}
+                shopEnabled={userState.shop.enabled}
+                displayStatus={getDollDisplayStatus(
+                  item.id,
+                  userState.displayStatus,
+                )}
+                shopPrice={getEffectiveDollPrice(
+                  item.id,
+                  userState.shopPrices,
+                  userState.shop.defaultDollPrice,
+                )}
                 onOpen={handleOpenDoll}
                 onAdminEdit={handleOpenAdminForDoll}
                 onToggleOwned={toggleOwned}
@@ -2655,6 +3868,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                       key={item.id}
                       item={item}
                       showBrand={hasMultiBrand}
+                      collectionsByName={collectionsByName}
                       isAdmin={isAdmin}
                       owned={Boolean(userState.owned[item.id])}
                       wish={Boolean(userState.wish[item.id])}
@@ -2665,6 +3879,16 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                       showGoalBadge={showGoalBadgesOnCards}
                       userPhotoCount={photosByDollId.get(item.id)?.length || 0}
                       note={(userState.notes[item.id] || "").trim()}
+                      shopEnabled={userState.shop.enabled}
+                      displayStatus={getDollDisplayStatus(
+                        item.id,
+                        userState.displayStatus,
+                      )}
+                      shopPrice={getEffectiveDollPrice(
+                        item.id,
+                        userState.shopPrices,
+                        userState.shop.defaultDollPrice,
+                      )}
                       onOpen={handleOpenDoll}
                       onAdminEdit={handleOpenAdminForDoll}
                       onToggleOwned={toggleOwned}
@@ -2696,10 +3920,13 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           </div>
         )}
       </main>
+      )}
 
       {/* COMPARE DOCK */}
       <div
-        className={`compare-dock ${compareIds.length > 0 ? "visible" : ""}`}
+        className={`compare-dock ${
+          section === "catalog" && compareIds.length > 0 ? "visible" : ""
+        }`}
         aria-live="polite"
       >
         <div className="compare-thumbs">
@@ -2764,7 +3991,22 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         }
         defaultBackdrop={preferences.defaultBackdrop}
         note={(activeDollItem && userState.notes[activeDollItem.id]) || ""}
+        shopEnabled={userState.shop.enabled}
+        displayStatus={
+          activeDollItem
+            ? getDollDisplayStatus(activeDollItem.id, userState.displayStatus)
+            : "displayed"
+        }
+        shopPrice={
+          activeDollItem ? userState.shopPrices[activeDollItem.id] : undefined
+        }
+        defaultDollPrice={userState.shop.defaultDollPrice}
+        pointsBalance={userState.shop.pointsBalance}
+        wishlistMeta={
+          activeDollItem ? userState.wishlistMeta[activeDollItem.id] : undefined
+        }
         onClose={() => setActiveDoll(null)}
+        onOpenDoll={(dollId) => handleOpenDoll(dollId, 0)}
         onAdminEdit={handleOpenAdminForDoll}
         onStepDoll={handleStepDoll}
         onToggleOwned={toggleOwned}
@@ -2773,6 +4015,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onToggleCompare={toggleCompare}
         onToggleCustomGoal={toggleCustomGoalDoll}
         onChangeNote={changeNote}
+        onChangeDisplayStatus={handleSetDisplayStatus}
+        onChangeShopPrice={handleSetShopPrice}
+        onBuyInShop={handleOpenSingleShopCheckout}
+        onUpdateWishlistMeta={handleUpdateWishlistMeta}
+        onMarkAcquiredWithPurchase={handleOpenPurchaseForDoll}
         onUploadPhotos={handleUploadPhotosToDoll}
         onDeleteUserPhoto={handleDeleteUserPhoto}
         onUpdateUserPhotoCaption={handleUpdateUserPhotoCaption}
@@ -2803,6 +4050,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         userPhotos={userPhotos}
         allCharacters={allSortedChars}
         allLines={allSortedLines}
+        availableBrands={mergedBrands}
         onClose={() => setUploadModalOpen(false)}
         onUploadToDoll={handleUploadPhotosToDoll}
         onCreateCustomDoll={handleCreateCustomDoll}
@@ -2819,8 +4067,9 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         wish={userState.wish}
         allCharacters={allSortedChars}
         allLines={allSortedLines}
-        coreCharacters={catalog.coreCharacters}
+        coreCharacters={mergedCoreCharacters}
         brands={availableBrands}
+        collectionsByName={collectionsByName}
         onClose={() => setGoalModalOpen(false)}
         onSelectGoal={handleSelectGoal}
         onUpdateGoal={handleUpdateGoal}
@@ -2871,89 +4120,354 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onOpenAuth={() => setAuthModalOpen(true)}
       />
 
+      <FiltersSheet
+        open={filtersSheetOpen}
+        filters={filters}
+        totalItems={items.length}
+        filteredCount={filteredItems.length}
+        hasActiveFilters={hasActiveFilters}
+        availableBrands={availableBrands}
+        brandCounts={brandCounts}
+        collectionsByName={collectionsByName}
+        quickCoreCharacters={quickCoreCharacters}
+        charCounts={charCounts}
+        sortedChars={sortedChars}
+        sortedLines={sortedLines}
+        lineCounts={lineCounts}
+        sortedProviders={sortedProviders}
+        providerCounts={providerCounts}
+        sortedGens={sortedGens}
+        genCounts={genCounts}
+        sortedYears={sortedYears}
+        yearCounts={yearCounts}
+        goalTotal={goalProgress.total}
+        goalMissingCount={goalProgress.missingCount}
+        goalOwnedCount={goalProgress.ownedCount}
+        globalOwnedCount={globalOwnedCount}
+        globalWishCount={globalWishCount}
+        collectorCount={collectorCount}
+        dollsWithUserPhotosCount={dollsWithUserPhotosCount}
+        shopEnabled={userState.shop.enabled}
+        displayedCount={displayedOwnedCount}
+        storedCount={storedOwnedCount}
+        cardMin={cardMin}
+        variantDisplayMode={preferences.variantDisplayMode}
+        onClose={() => setFiltersSheetOpen(false)}
+        onChangeFilters={setFilters}
+        onResetFilters={resetFilters}
+        onChangeCardMin={setCardMin}
+        onChangeVariantDisplayMode={handleChangeVariantDisplayMode}
+      />
+
+      <ToolsSheet
+        open={toolsSheetOpen}
+        user={user}
+        greetingName={greetingName}
+        syncState={syncState}
+        isAdmin={isAdmin}
+        overridesCount={Object.keys(overrides).length}
+        activeCollectionsCount={activeCollections.length}
+        activeGoalName={activeGoal.name}
+        goalPercent={goalProgress.percent}
+        preferences={preferences}
+        cardMin={cardMin}
+        section={section}
+        ownedCount={globalOwnedCount}
+        wishCount={globalWishCount}
+        monthPurchasesCount={currentMonthPurchasesSummary.count}
+        monthPurchasesTotal={currentMonthPurchasesSummary.total}
+        shop={userState.shop}
+        dailyClaimAvailable={dailyClaimInfo.canClaim}
+        isPwaStandalone={pwa.isStandalone}
+        canShowInstallUi={pwa.canShowInstallUi}
+        isIOS={pwa.isIOS}
+        isOnline={pwa.isOnline}
+        onInstallPwa={() => {
+          setToolsSheetOpen(false);
+          void pwa.promptInstall();
+        }}
+        onClose={() => setToolsSheetOpen(false)}
+        onSelectSection={setSection}
+        onOpenShopSettings={() => setShopSettingsOpen(true)}
+        onToggleShopMode={handleToggleShopEnabled}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenPreferences={() => setPrefsModalOpen(true)}
+        onOpenGoalModal={() => setGoalModalOpen(true)}
+        onOpenCollections={(tab) => openCollectionsModal(tab || "library")}
+        onOpenAdmin={() => handleOpenAdminForDoll(null)}
+        onOpenUploadPhotos={() => setUploadModalOpen(true)}
+        onRandomItem={handleRandomPick}
+        onExportBackup={() => void handleExport()}
+        onTriggerImportBackup={() => importRef.current?.click()}
+        onQuickThemeChange={handleQuickThemeChange}
+        onChangeVariantDisplayMode={handleChangeVariantDisplayMode}
+        onChangeCardMin={setCardMin}
+        onForceSyncToCloud={handleForceSyncToCloud}
+        onSignOut={handleSignOut}
+      />
+
+      <CollectionsModal
+        open={collectionsModalOpen}
+        initialTab={collectionsInitialTab}
+        allCollections={allCollections}
+        importedPacks={importedPacks}
+        disabledCollectionIds={disabledCollectionIds}
+        itemCountsByCollectionId={itemCountsByCollectionId}
+        imageCountsByCollectionId={imageCountsByCollectionId}
+        allItemsByCollectionId={allItemsByCollectionId}
+        onClose={() => setCollectionsModalOpen(false)}
+        onImportPacks={handleImportCollectionPacks}
+        onToggleCollectionEnabled={handleToggleCollectionEnabled}
+        onUpdateImportedMeta={handleUpdateImportedCollectionMeta}
+        onDeleteImportedCollection={handleDeleteImportedCollection}
+        onSelectCollectionFilter={(collectionName) =>
+          setFilters((prev) => ({
+            ...prev,
+            brand: collectionName,
+            provider: "all",
+            generation: "all",
+            year: "all",
+            character: "all",
+            line: "all",
+          }))
+        }
+      />
+
       {isAdmin && (
         <AdminModal
           open={adminModalOpen}
           initialDollId={adminTargetDollId}
-          baseItems={catalog.items}
+          baseItems={baseCatalogItems}
           overrides={overrides}
+          availableBrands={mergedBrands}
+          availableProviders={availableProviders}
+          variantDisplayMode={preferences.variantDisplayMode}
           isLocalOnly={!supabaseConfigured}
           onClose={() => setAdminModalOpen(false)}
+          onChangeVariantDisplayMode={handleChangeVariantDisplayMode}
+          onOpenCollectionsModal={() => openCollectionsModal("library")}
           onSaveOverride={handleSaveOverride}
           onDeleteOverride={handleDeleteOverride}
           onMergeDolls={handleMergeDolls}
         />
       )}
 
+      <RfidCheckoutModal
+        open={Boolean(checkoutItems)}
+        items={checkoutItems || []}
+        shop={userState.shop}
+        holderName={greetingName || "Coleccionista"}
+        autoApproveReceipt={autoReceiptTx}
+        onClose={() => {
+          setCheckoutItems(null);
+          setAutoReceiptTx(null);
+        }}
+        onApprovePurchase={handleApprovePurchase}
+        onQuickLinkCard={handleQuickLinkCard}
+        onOpenDoll={(dollId) => handleOpenDoll(dollId, 0)}
+      />
+
+      <ShopSettingsModal
+        open={shopSettingsOpen}
+        shop={userState.shop}
+        holderName={greetingName || "Coleccionista"}
+        onClose={() => setShopSettingsOpen(false)}
+        onSaveShopConfig={handleSaveShopConfig}
+        onAdjustPoints={handleAdjustPoints}
+      />
+
+      <AddPurchaseModal
+        open={purchaseModalState.open}
+        items={items}
+        owned={userState.owned}
+        wish={userState.wish}
+        editingPurchase={purchaseModalState.editing || null}
+        prefillDoll={purchaseModalState.prefillDoll || null}
+        prefillPrice={purchaseModalState.prefillPrice ?? null}
+        defaultDate={purchaseModalState.defaultDate}
+        onClose={() => setPurchaseModalState({ open: false })}
+        onSavePurchase={handleSavePurchase}
+        onDeletePurchase={handleDeletePurchase}
+      />
+
       <div className={`toast ${toastVisible ? "show" : ""}`}>{toastMsg}</div>
+
+      <PwaOverlays
+        hasUpdate={pwa.hasUpdate}
+        iosGuideOpen={pwa.iosGuideOpen}
+        onApplyUpdate={pwa.applyUpdate}
+        onCloseIosGuide={() => pwa.setIosGuideOpen(false)}
+      />
+
+      {showScrollTop && !anyOverlayOpen && (
+        <button
+          type="button"
+          className={`scroll-top-fab ${
+            (section === "catalog" && compareIds.length > 0) ||
+            (section === "shop" && cartIds.length > 0)
+              ? "with-dock"
+              : ""
+          }`}
+          aria-label="Volver arriba"
+          onClick={() => {
+            triggerLightHaptic(5);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        >
+          <ArrowUp size={18} />
+        </button>
+      )}
 
       {/* MOBILE BOTTOM NAVIGATION BAR */}
       <nav className="mobile-bottom-nav" aria-label="Navegación rápida móvil">
         <button
           type="button"
-          className="mob-nav-btn"
+          className={`mob-nav-btn ${section === "catalog" && !toolsSheetOpen ? "active" : ""}`}
+          aria-current={section === "catalog" ? "page" : undefined}
           onClick={() => {
-            setMobileFiltersOpen(false);
+            triggerLightHaptic(6);
+            setSection("catalog");
+            setFiltersSheetOpen(false);
+            setToolsSheetOpen(false);
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         >
-          <Compass size={19} />
-          <span>Explorar</span>
+          <span className="mob-nav-icon-wrap">
+            <Compass size={19} />
+          </span>
+          <span>Archivo</span>
         </button>
 
         <button
           type="button"
-          className={`mob-nav-btn ${
-            mobileFiltersOpen || activeDrawerFilterCount > 0 ? "active" : ""
-          }`}
+          className={`mob-nav-btn ${section === "collection" && !toolsSheetOpen ? "active" : ""}`}
+          aria-current={section === "collection" ? "page" : undefined}
           onClick={() => {
-            setMobileFiltersOpen((v) => !v);
-            window.scrollTo({ top: 140, behavior: "smooth" });
+            triggerLightHaptic(6);
+            setSection("collection");
+            setFiltersSheetOpen(false);
+            setToolsSheetOpen(false);
+            window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         >
           <span className="mob-nav-icon-wrap">
-            <Filter size={19} />
-            {activeDrawerFilterCount > 0 && (
-              <span className="mob-nav-dot">{activeDrawerFilterCount}</span>
+            <Heart size={19} />
+            {globalOwnedCount > 0 && (
+              <span className="mob-nav-pct">{globalOwnedCount}</span>
             )}
           </span>
-          <span>Filtros</span>
+          <span>Colección</span>
         </button>
 
-        <button
-          type="button"
-          className="mob-nav-btn mob-nav-primary"
-          onClick={() => setUploadModalOpen(true)}
-        >
-          <Camera size={20} />
-          <span>Subir</span>
-        </button>
+        {userState.shop.enabled ? (
+          <button
+            type="button"
+            className={`mob-nav-btn mob-nav-primary ${section === "shop" && !toolsSheetOpen ? "active" : ""}`}
+            aria-current={section === "shop" ? "page" : undefined}
+            onClick={() => {
+              triggerLightHaptic(8);
+              setSection("shop");
+              setFiltersSheetOpen(false);
+              setToolsSheetOpen(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <span className="mob-nav-icon-wrap">
+              <Store size={20} />
+              {dailyClaimInfo.canClaim && <span className="mob-nav-dot">!</span>}
+            </span>
+            <span>Tienda</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`mob-nav-btn mob-nav-primary ${section === "wishlist" && !toolsSheetOpen ? "active" : ""}`}
+            aria-current={section === "wishlist" ? "page" : undefined}
+            onClick={() => {
+              triggerLightHaptic(8);
+              setSection("wishlist");
+              setFiltersSheetOpen(false);
+              setToolsSheetOpen(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <span className="mob-nav-icon-wrap">
+              <Sparkles size={20} />
+              {globalWishCount > 0 && (
+                <span className="mob-nav-dot">{globalWishCount}</span>
+              )}
+            </span>
+            <span>Wishlist</span>
+          </button>
+        )}
 
-        <button
-          type="button"
-          className={`mob-nav-btn ${goalModalOpen ? "active" : ""}`}
-          onClick={() => setGoalModalOpen(true)}
-        >
-          <span className="mob-nav-icon-wrap">
-            <Target size={19} />
-            {goalProgress.percent > 0 && (
-              <span className="mob-nav-pct">{goalProgress.percent}%</span>
-            )}
-          </span>
-          <span>Objetivo</span>
-        </button>
+        {userState.shop.enabled ? (
+          <button
+            type="button"
+            className={`mob-nav-btn ${section === "wishlist" && !toolsSheetOpen ? "active" : ""}`}
+            aria-current={section === "wishlist" ? "page" : undefined}
+            onClick={() => {
+              triggerLightHaptic(6);
+              setSection("wishlist");
+              setFiltersSheetOpen(false);
+              setToolsSheetOpen(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <span className="mob-nav-icon-wrap">
+              <Sparkles size={19} />
+              {globalWishCount > 0 && (
+                <span className="mob-nav-dot">{globalWishCount}</span>
+              )}
+            </span>
+            <span>Wishlist</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`mob-nav-btn ${section === "purchases" && !toolsSheetOpen ? "active" : ""}`}
+            aria-current={section === "purchases" ? "page" : undefined}
+            onClick={() => {
+              triggerLightHaptic(6);
+              setSection("purchases");
+              setFiltersSheetOpen(false);
+              setToolsSheetOpen(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <span className="mob-nav-icon-wrap">
+              <CalendarDays size={19} />
+              {currentMonthPurchasesSummary.count > 0 && (
+                <span className="mob-nav-pct">
+                  {currentMonthPurchasesSummary.count}
+                </span>
+              )}
+            </span>
+            <span>Compras</span>
+          </button>
+        )}
 
         <button
           type="button"
           className={`mob-nav-btn ${
-            authModalOpen || prefsModalOpen ? "active" : ""
+            toolsSheetOpen || authModalOpen || prefsModalOpen || shopSettingsOpen || purchaseModalState.open
+              ? "active"
+              : ""
           }`}
-          onClick={() =>
-            user ? setPrefsModalOpen(true) : setAuthModalOpen(true)
-          }
+          onClick={() => {
+            triggerLightHaptic(6);
+            setToolsSheetOpen(true);
+          }}
         >
-          {user ? <User size={19} /> : <LogIn size={19} />}
-          <span>{user ? "Perfil" : "Entrar"}</span>
+          <span className="mob-nav-icon-wrap">
+            {user ? <User size={19} /> : <Menu size={19} />}
+            {pwa.canShowInstallUi && !pwa.bannerDismissed && (
+              <span className="mob-nav-dot" title="App instalable">
+                ↓
+              </span>
+            )}
+          </span>
+          <span>Menú</span>
         </button>
       </nav>
     </div>

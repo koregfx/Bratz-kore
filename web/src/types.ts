@@ -22,12 +22,61 @@ export interface DollVariant {
   images: CatalogImage[];
 }
 
+export type MergeMode =
+  | "images"
+  | "variant"
+  | "variant-grouped"
+  | "variant-separate";
+
+export type VariantDisplayMode = "grouped" | "separated";
+
+export type VariantDisplayBehavior = "auto" | "grouped" | "separated";
+
+export interface CollectionDefinition {
+  id: string;
+  name: string;
+  shortLabel?: string;
+  accentColor?: string;
+  description?: string;
+  coreCharacters?: string[];
+  generationOrder?: string[];
+  collectorTerms?: string[];
+  collabTerms?: string[];
+  source?: string;
+  updatedAt?: string;
+  isBuiltIn?: boolean;
+}
+
+export interface CollectionPack {
+  schemaVersion: 1;
+  collection: CollectionDefinition;
+  items: DollItem[];
+}
+
+export interface StoredCollectionPack {
+  id: string;
+  pack: CollectionPack;
+  enabled: boolean;
+  importedAt: string;
+  updatedAt: string;
+}
+
+export interface SiblingVariantLink {
+  id: string;
+  label: string;
+  cover?: string;
+  year?: number | null;
+  isCurrent?: boolean;
+  isParent?: boolean;
+}
+
 export interface CustomVariantInput {
   id: string;
   label: string;
   year?: number | null;
   provider?: string;
   notes?: string;
+  displayBehavior?: VariantDisplayBehavior;
   images: { src: string; thumb?: string; name: string; provider?: string }[];
 }
 
@@ -44,7 +93,7 @@ export interface CatalogOverrideRecord {
   badges?: string[] | null;
   hidden?: boolean;
   mergedIntoId?: string | null;
-  mergeMode?: "images" | "variant" | null;
+  mergeMode?: MergeMode | null;
   variantLabel?: string | null;
   coverOverride?: string | null;
   extraImages: { src: string; thumb?: string; name: string; provider?: string }[];
@@ -58,6 +107,7 @@ export interface DollItem {
   id: string;
   title: string;
   brand?: string;
+  collectionId?: string;
   character: string;
   line: string;
   type: string;
@@ -67,8 +117,14 @@ export interface DollItem {
   providers?: string[];
   variants?: DollVariant[];
   mergedChildIds?: string[];
+  variantGroupId?: string;
+  variantLabel?: string;
+  isVariantCard?: boolean;
+  isVirtualVariant?: boolean;
+  siblingVariants?: SiblingVariantLink[];
   hasAdminOverride?: boolean;
   adminNotes?: string;
+  attributes?: Record<string, string>;
   badges: string[];
   tags: string[];
   url: string;
@@ -88,6 +144,7 @@ export interface CatalogData {
   storageKey?: string;
   generatedAt: string;
   brands?: string[];
+  collections?: CollectionDefinition[];
   coreCharacters: string[];
   totalDolls: number;
   totalImages: number;
@@ -135,6 +192,101 @@ export interface CollectionGoal {
   dollIds: string[];
 }
 
+export type DisplayStatus = "displayed" | "stored";
+
+export type AppSection =
+  | "catalog"
+  | "collection"
+  | "wishlist"
+  | "purchases"
+  | "shop";
+
+export type WishlistPriority = "grail" | "high" | "medium" | "low";
+
+export interface WishlistItemMeta {
+  priority: WishlistPriority;
+  targetPrice?: number | null;
+  link?: string;
+  addedAt?: string;
+}
+
+export type PurchaseCondition =
+  | "new_box"
+  | "complete"
+  | "loose"
+  | "custom"
+  | "other";
+
+export interface MonthlyPurchaseRecord {
+  id: string;
+  dollId?: string;
+  title: string;
+  brand?: string;
+  character?: string;
+  line?: string;
+  cover?: string;
+  price: number;
+  currency: string;
+  purchaseDate: string; // Local YYYY-MM-DD
+  store?: string;
+  condition?: PurchaseCondition;
+  note?: string;
+  createdAt: string;
+}
+
+export type RfidCardStyle = "obsidian" | "crimson" | "champagne" | "pearl";
+
+export type RfidPaymentMethod =
+  | "nfc_uid"
+  | "nfc_generic"
+  | "usb_rfid"
+  | "ios_tag"
+  | "virtual_card";
+
+export interface LinkedRfidCard {
+  uid: string;
+  label: string;
+  style: RfidCardStyle;
+  linkedAt: string;
+  iosToken: string;
+}
+
+export interface ShopPurchaseItem {
+  dollId: string;
+  title: string;
+  price: number;
+  cover?: string;
+}
+
+export interface ShopTransaction {
+  id: string;
+  type: "purchase" | "daily_claim" | "adjustment";
+  amount: number;
+  balanceAfter: number;
+  createdAt: string;
+  note?: string;
+  items?: ShopPurchaseItem[];
+  paymentMethod?: RfidPaymentMethod;
+  cardUid?: string;
+  cardLabel?: string;
+}
+
+export interface OwnShopState {
+  enabled: boolean;
+  shopName: string;
+  pointsBalance: number;
+  dailyPoints: number;
+  defaultDollPrice: number;
+  lastDailyClaimDate: string | null;
+  streakDays: number;
+  linkedCard: LinkedRfidCard | null;
+  requireLinkedCard: boolean;
+  requirePhysicalRfid: boolean;
+  acceptNonNdefTap: boolean;
+  soundEnabled: boolean;
+  transactions: ShopTransaction[];
+}
+
 export interface UserCollectionState {
   owned: Record<string, boolean>;
   wish: Record<string, boolean>;
@@ -144,9 +296,15 @@ export interface UserCollectionState {
   activeGoalId: string;
   customCovers: Record<string, string>;
   customDolls: CustomDollRecord[];
+  displayStatus: Record<string, DisplayStatus>;
+  shopPrices: Record<string, number>;
+  shop: OwnShopState;
+  wishlistMeta: Record<string, WishlistItemMeta>;
+  purchases: MonthlyPurchaseRecord[];
+  monthlyBudget: number | null;
 }
 
-export type ThemeAccent = "bratz" | "monster" | "neon";
+export type ThemeAccent = "crimson" | "violet" | "teal" | "amber" | "slate";
 
 export interface UserPreferences {
   displayName: string;
@@ -156,6 +314,7 @@ export interface UserPreferences {
   defaultSort: SortMode;
   cardSize: number;
   defaultBackdrop: BackdropMode;
+  variantDisplayMode: VariantDisplayMode;
 }
 
 export interface AuthUserSummary {
@@ -170,6 +329,8 @@ export type StatusFilter =
   | "goal-missing"
   | "goal-owned"
   | "owned"
+  | "displayed"
+  | "stored"
   | "wish"
   | "fav"
   | "with-photos"

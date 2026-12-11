@@ -21,6 +21,7 @@ interface UploadPhotosModalProps {
   userPhotos: UserPhotoRecord[];
   allCharacters: string[];
   allLines: string[];
+  availableBrands?: string[];
   onClose: () => void;
   onUploadToDoll: (
     dollId: string,
@@ -29,6 +30,7 @@ interface UploadPhotosModalProps {
   ) => Promise<number>;
   onCreateCustomDoll: (payload: {
     title: string;
+    brand?: string;
     character: string;
     line: string;
     note: string;
@@ -46,6 +48,7 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
   userPhotos,
   allCharacters,
   allLines,
+  availableBrands = [],
   onClose,
   onUploadToDoll,
   onCreateCustomDoll,
@@ -63,16 +66,19 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [dropHover, setDropHover] = useState(false);
 
-  // Tab 2: New custom doll
+  // Tab 2: New custom item
   const [customTitle, setCustomTitle] = useState("");
-  const [customChar, setCustomChar] = useState("Cloe");
+  const [customBrand, setCustomBrand] = useState("");
+  const [customChar, setCustomChar] = useState("");
   const [customLine, setCustomLine] = useState("Mi Colección");
   const [customNote, setCustomNote] = useState("");
   const [customFiles, setCustomFiles] = useState<File[]>([]);
 
   const [busy, setBusy] = useState(false);
   const attachInputRef = useRef<HTMLInputElement | null>(null);
+  const attachCameraInputRef = useRef<HTMLInputElement | null>(null);
   const customInputRef = useRef<HTMLInputElement | null>(null);
+  const customCameraInputRef = useRef<HTMLInputElement | null>(null);
 
   const itemById = useMemo(
     () => new Map(items.map((item) => [item.id, item])),
@@ -130,6 +136,7 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
     try {
       const newId = await onCreateCustomDoll({
         title: customTitle.trim(),
+        brand: customBrand.trim() || undefined,
         character: customChar.trim() || "Otros",
         line: customLine.trim() || "Mi Colección",
         note: customNote.trim(),
@@ -137,6 +144,7 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
       });
       if (newId) {
         setCustomTitle("");
+        setCustomBrand("");
         setCustomNote("");
         setCustomFiles([]);
         onClose();
@@ -163,10 +171,10 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
               <Camera size={19} />
             </span>
             <div>
-              <h2>Mis Fotos de Bratz</h2>
+              <h2>Mis Fotos de Colección</h2>
               <p>
-                Sube fotos reales de tus muñecas, úsalas como portada o registra
-                muñecas fuera del catálogo (guardadas localmente en tu navegador)
+                Sube fotos reales de tus piezas, úsalas como portada o registra
+                artículos fuera del catálogo
               </p>
             </div>
           </div>
@@ -264,6 +272,36 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
                   2. Sube tus fotos{" "}
                   {selectedDoll ? `para ${selectedDoll.title}` : ""}
                 </span>
+
+                <div className="upload-mobile-camera-row">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => attachCameraInputRef.current?.click()}
+                  >
+                    <Camera size={15} /> Hacer foto con cámara
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => attachInputRef.current?.click()}
+                  >
+                    <ImagePlus size={15} /> Elegir de galería
+                  </button>
+                  <input
+                    ref={attachCameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    hidden
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        addFilesToList(e.target.files, setStagedFiles);
+                      }
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
 
                 <div
                   className={`dropzone ${dropHover ? "active" : ""}`}
@@ -383,7 +421,7 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
               <div className="custom-form-fields">
                 <div>
                   <label className="goal-field-label" htmlFor="customTitle">
-                    Nombre de la muñeca *
+                    Nombre de la pieza *
                   </label>
                   <input
                     id="customTitle"
@@ -392,25 +430,45 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
                     className="goal-name-input"
                     value={customTitle}
                     onChange={(e) => setCustomTitle(e.target.value)}
-                    placeholder="Ej. Bratz Pretty 'N' Punk Cloe (2005) o Mi Restyle Jade"
+                    placeholder="Ej. Edición Vintage (2005) o Pieza Personalizada"
                   />
+                </div>
+
+                <div>
+                  <label className="goal-field-label" htmlFor="customBrand">
+                    Colección (opcional)
+                  </label>
+                  <input
+                    id="customBrand"
+                    list="archive-brands-datalist"
+                    className="goal-name-input"
+                    style={{ fontSize: "0.92rem", fontWeight: 600 }}
+                    value={customBrand}
+                    onChange={(e) => setCustomBrand(e.target.value)}
+                    placeholder="Ej. Mi Colección..."
+                  />
+                  <datalist id="archive-brands-datalist">
+                    {availableBrands.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div className="custom-two-cols">
                   <div>
                     <label className="goal-field-label" htmlFor="customChar">
-                      Personaje
+                      Personaje / Categoría
                     </label>
                     <input
                       id="customChar"
-                      list="bratz-chars-datalist"
+                      list="archive-chars-datalist"
                       className="goal-name-input"
                       style={{ fontSize: "0.92rem", fontWeight: 600 }}
                       value={customChar}
                       onChange={(e) => setCustomChar(e.target.value)}
-                      placeholder="Cloe, Jade, Sasha, Yasmin..."
+                      placeholder="Ej. Personaje o categoría..."
                     />
-                    <datalist id="bratz-chars-datalist">
+                    <datalist id="archive-chars-datalist">
                       {allCharacters.map((c) => (
                         <option key={c} value={c} />
                       ))}
@@ -423,14 +481,14 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
                     </label>
                     <input
                       id="customLine"
-                      list="bratz-lines-datalist"
+                      list="archive-lines-datalist"
                       className="goal-name-input"
                       style={{ fontSize: "0.92rem", fontWeight: 600 }}
                       value={customLine}
                       onChange={(e) => setCustomLine(e.target.value)}
-                      placeholder="Ej. Vintage 2005, Restyles, Bratz Rock Angelz..."
+                      placeholder="Ej. Serie 1, Edición Especial, Customs..."
                     />
-                    <datalist id="bratz-lines-datalist">
+                    <datalist id="archive-lines-datalist">
                       <option value="Mi Colección" />
                       <option value="Restyles y Customs" />
                       {allLines.map((l) => (
@@ -455,6 +513,35 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
                 <span className="goal-section-label">
                   Fotos de tu muñeca (mínimo 1) *
                 </span>
+                <div className="upload-mobile-camera-row">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => customCameraInputRef.current?.click()}
+                  >
+                    <Camera size={15} /> Hacer foto con cámara
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => customInputRef.current?.click()}
+                  >
+                    <ImagePlus size={15} /> Elegir de galería
+                  </button>
+                  <input
+                    ref={customCameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    hidden
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        addFilesToList(e.target.files, setCustomFiles);
+                      }
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
                 <div
                   className="dropzone"
                   onClick={() => customInputRef.current?.click()}
@@ -525,9 +612,9 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
                   <Camera size={30} color="#8a8178" />
                   <h3>Aún no has subido fotos propias</h3>
                   <p>
-                    Sube fotos de tus Bratz desde la pestaña "Subir a una
-                    muñeca", registra una muñeca propia o arrastra imágenes
-                    directamente sobre cualquier muñeca abierta.
+                    Sube fotos de tus piezas desde la pestaña &quot;Subir a una
+                    muñeca&quot;, registra una pieza propia o arrastra imágenes
+                    directamente sobre cualquier ficha abierta.
                   </p>
                   <button
                     type="button"

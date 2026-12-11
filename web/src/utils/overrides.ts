@@ -1,96 +1,96 @@
 import type {
   CatalogImage,
   CatalogOverrideRecord,
+  CustomVariantInput,
   DollItem,
   DollVariant,
+  MergeMode,
+  SiblingVariantLink,
+  VariantDisplayBehavior,
+  VariantDisplayMode,
 } from "@/types";
+import { toSmartThumbUrl } from "@/utils/collections";
+
+export { toSmartThumbUrl };
 
 export const LOCAL_OVERRIDES_KEY = "dolls_archive_admin_overrides_v1";
 
-export const KNOWN_PROVIDERS = [
-  "Lookin' Bratz",
-  "Bratz.com",
-  "MH-Merch Archive",
-  "Mattel Creations",
-  "Mattel Shop",
+export const DEFAULT_PROVIDER_SUGGESTIONS = [
+  "Oficial",
+  "Archivo",
+  "Catálogo",
+  "Comunidad",
   "Externo",
 ] as const;
+
+export function collectAvailableProviders(items: DollItem[]): string[] {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    for (const p of item.providers || []) {
+      const clean = p.trim();
+      if (clean) counts.set(clean, (counts.get(clean) || 0) + 1);
+    }
+    if (item.source) {
+      for (const part of item.source.split("+")) {
+        const clean = part.trim();
+        if (clean) counts.set(clean, (counts.get(clean) || 0) + 1);
+      }
+    }
+  }
+  for (const fallback of DEFAULT_PROVIDER_SUGGESTIONS) {
+    if (!counts.has(fallback)) counts.set(fallback, 0);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es"))
+    .map(([name]) => name);
+}
 
 export function inferImageProvider(
   url: string,
   fallbackSource?: string,
 ): string {
-  const low = (url || "").toLowerCase();
-  if (low.includes("squarespace-cdn.com") || low.includes("lookinbratz")) {
-    return "Lookin' Bratz";
-  }
-  if (low.includes("blogger.googleusercontent.com") || low.includes("blogspot.com")) {
-    return "MH-Merch Archive";
-  }
-  if (low.includes("0461/4452/0344") || low.includes("bratz.com")) {
-    return "Bratz.com";
-  }
-  if (low.includes("0568/1132/3597") || low.includes("creations.mattel.com")) {
-    return "Mattel Creations";
-  }
-  if (low.includes("mattel.com")) {
-    return "Mattel Shop";
-  }
-  if (fallbackSource) {
+  if (fallbackSource?.trim()) {
     const first = fallbackSource.split("+")[0].trim();
     if (first) return first;
+  }
+  if (url) {
+    try {
+      const host = new URL(url).hostname
+        .toLowerCase()
+        .replace(/^(?:www|images|img|cdn|media|static)\./, "");
+      if (host) return host;
+    } catch {
+      // Fall through to Externo
+    }
   }
   return "Externo";
 }
 
 export function getProviderShortLabel(provider: string): string {
-  switch (provider) {
-    case "Lookin' Bratz":
-      return "Lookin' Bratz";
-    case "MH-Merch Archive":
-      return "MH-Merch";
-    case "Mattel Creations":
-      return "Mattel Creations";
-    case "Mattel Shop":
-      return "Mattel Shop";
-    case "Bratz.com":
-      return "Bratz.com";
-    default:
-      return provider;
-  }
+  const clean = (provider || "").trim();
+  if (clean.length <= 18) return clean;
+  return `${clean.slice(0, 16)}…`;
 }
 
-export function toSmartThumbUrl(url: string, size = 500): string {
-  if (!url || !url.startsWith("http")) return url;
-  try {
-    const u = new URL(url);
-    const host = u.hostname.toLowerCase();
-    if (host.includes("squarespace-cdn.com") || host.includes("squarespace.com")) {
-      u.searchParams.set("format", `${size}w`);
-      return u.toString();
-    }
-    if (host.includes("shopify.com") || u.pathname.toLowerCase().includes("/cdn/shop/")) {
-      u.searchParams.set("width", String(size));
-      return u.toString();
-    }
-    if (host.includes("blogspot.com") || host.includes("googleusercontent.com")) {
-      u.pathname = u.pathname.replace(/\/s0(?=\/[^/]+$)/, `/s${size}`);
-      return u.toString();
-    }
-  } catch {
-    // Keep original URL
-  }
-  return url;
-}
-
-export function inferVariantLabel(childTitle: string, parentTitle: string): string {
-  const vMatch = childTitle.match(/\b(V\d+|Wave\s*\d+|Edition\s*\d+|2-Pack|3-Pack|4-Pack|Reproduction|Re-?release|20th Anniversary|21st Birthday)\b/i);
+export function inferVariantLabel(
+  childTitle: string,
+  parentTitle: string,
+): string {
+  const vMatch = childTitle.match(
+    /\b(V\d+|Wave\s*\d+|Edition\s*\d+|2-Pack|3-Pack|4-Pack|Reproduction|Re-?release|20th Anniversary|21st Birthday)\b/i,
+  );
   if (vMatch) return vMatch[1];
 
   const parentClean = parentTitle.toLowerCase().trim();
   const childClean = childTitle.toLowerCase().trim();
-  if (childClean.startsWith(parentClean) && childTitle.length > parentTitle.length) {
-    const diff = childTitle.slice(parentTitle.length).replace(/^[\s\-–—:]+/, "").trim();
+  if (
+    childClean.startsWith(parentClean) &&
+    childTitle.length > parentTitle.length
+  ) {
+    const diff = childTitle
+      .slice(parentTitle.length)
+      .replace(/^[\s\-–—:]+/, "")
+      .trim();
     if (diff) return diff;
   }
   return childTitle;
@@ -119,41 +119,254 @@ export function saveLocalOverrides(
   }
 }
 
+type ResolvedChildMode = "images" | "grouped-variant" | "separated-variant";
+
+function resolveChildMode(
+  mergeMode: MergeMode | null | undefined,
+  globalMode: VariantDisplayMode,
+): ResolvedChildMode {
+  switch (mergeMode) {
+    case "variant-grouped":
+      return "grouped-variant";
+    case "variant-separate":
+      return "separated-variant";
+    case "variant":
+      return globalMode === "separated"
+        ? "separated-variant"
+        : "grouped-variant";
+    case "images":
+    default:
+      return "images";
+  }
+}
+
+function resolveCustomVariantSeparated(
+  behavior: VariantDisplayBehavior | undefined,
+  globalMode: VariantDisplayMode,
+): boolean {
+  if (behavior === "grouped") return false;
+  if (behavior === "separated") return true;
+  return globalMode === "separated";
+}
+
+function deriveProviders(
+  images: CatalogImage[],
+  effectiveSource: string,
+): string[] {
+  const providerSet = new Set<string>();
+  for (const img of images) {
+    if (img.provider) providerSet.add(img.provider);
+  }
+  if (providerSet.size === 0 && effectiveSource) {
+    for (const part of effectiveSource.split("+")) {
+      const clean = part.trim();
+      if (clean) providerSet.add(clean);
+    }
+  }
+  return [...providerSet];
+}
+
+function buildStandaloneItemFromBase(
+  base: DollItem,
+  ov: CatalogOverrideRecord | undefined,
+  extraMeta?: {
+    isVariantCard?: boolean;
+    variantGroupId?: string;
+    variantLabel?: string;
+    hasForcedOverride?: boolean;
+  },
+): DollItem {
+  const effectiveSource = ov?.source?.trim() || base.source || "";
+  const hiddenSrcSet = new Set(ov?.hiddenImageSrcs || []);
+  const vLabel =
+    extraMeta?.variantLabel?.trim() ||
+    ov?.variantLabel?.trim() ||
+    "Principal";
+
+  const baseImages: CatalogImage[] = base.images
+    .filter((img) => !hiddenSrcSet.has(img.src))
+    .map((img) => ({
+      ...img,
+      provider: img.provider || inferImageProvider(img.src, effectiveSource),
+      variantId: "base",
+      variantLabel: vLabel,
+    }));
+
+  const extraImages: CatalogImage[] = (ov?.extraImages || [])
+    .filter((e) => Boolean(e?.src) && !hiddenSrcSet.has(e.src))
+    .map((e, idx) => ({
+      src: e.src,
+      thumb: e.thumb || toSmartThumbUrl(e.src),
+      name: e.name || `extra_${idx + 1}.jpg`,
+      provider: e.provider || inferImageProvider(e.src, effectiveSource),
+      variantId: "base",
+      variantLabel: vLabel,
+    }));
+
+  const combinedImages = [...baseImages, ...extraImages];
+  const providers = deriveProviders(combinedImages, effectiveSource);
+  const coverCandidate =
+    ov?.coverOverride?.trim() ||
+    combinedImages[0]?.thumb ||
+    combinedImages[0]?.src ||
+    base.cover;
+  const hoverCandidate =
+    combinedImages.length > 1
+      ? combinedImages[1].thumb || combinedImages[1].src
+      : "";
+
+  return {
+    ...base,
+    title: ov?.title?.trim() || base.title,
+    brand: ov?.brand?.trim() || base.brand,
+    character: ov?.character?.trim() || base.character,
+    line: ov?.line?.trim() || base.line,
+    type: ov?.type?.trim() || base.type,
+    year:
+      ov?.year !== undefined && ov?.year !== null ? ov.year : base.year,
+    generation: ov?.generation?.trim() || base.generation,
+    source:
+      providers.length > 1
+        ? providers.join(" + ")
+        : providers[0] || effectiveSource,
+    providers,
+    badges: Array.isArray(ov?.badges) ? ov.badges : base.badges,
+    adminNotes: ov?.adminNotes || undefined,
+    hasAdminOverride: Boolean(ov || extraMeta?.hasForcedOverride),
+    isVariantCard: extraMeta?.isVariantCard || undefined,
+    variantGroupId: extraMeta?.variantGroupId || undefined,
+    variantLabel: extraMeta?.variantLabel || undefined,
+    cover: coverCandidate,
+    hover: hoverCandidate,
+    count: combinedImages.length,
+    images: combinedImages,
+  };
+}
+
+function buildVirtualVariantCard(
+  parentCard: DollItem,
+  cv: CustomVariantInput,
+  hiddenSrcSet: Set<string>,
+): DollItem {
+  const effectiveSource = cv.provider?.trim() || parentCard.source || "";
+  let cvImgs: CatalogImage[] = (cv.images || [])
+    .filter((img) => Boolean(img?.src) && !hiddenSrcSet.has(img.src))
+    .map((img, idx) => ({
+      src: img.src,
+      thumb: img.thumb || toSmartThumbUrl(img.src),
+      name: img.name || `${cv.label}_${idx + 1}.jpg`,
+      provider:
+        img.provider ||
+        cv.provider ||
+        inferImageProvider(img.src, effectiveSource),
+      variantId: cv.id,
+      variantLabel: cv.label,
+    }));
+
+  if (cvImgs.length === 0 && (parentCard.cover || parentCard.images[0]?.src)) {
+    const fallbackSrc = parentCard.images[0]?.src || parentCard.cover;
+    const fallbackThumb = parentCard.cover || fallbackSrc;
+    cvImgs = [
+      {
+        src: fallbackSrc,
+        thumb: fallbackThumb,
+        name: `${cv.label}.jpg`,
+        provider: effectiveSource || "Catálogo",
+        variantId: cv.id,
+        variantLabel: cv.label,
+      },
+    ];
+  }
+
+  const providers = deriveProviders(cvImgs, effectiveSource);
+  const cover =
+    cvImgs[0]?.thumb || cvImgs[0]?.src || parentCard.cover || "";
+  const hover =
+    cvImgs.length > 1 ? cvImgs[1].thumb || cvImgs[1].src || "" : "";
+
+  return {
+    ...parentCard,
+    id: `${parentCard.id}::var::${cv.id}`,
+    title: `${parentCard.title} · ${cv.label}`,
+    year: cv.year !== undefined && cv.year !== null ? cv.year : parentCard.year,
+    source:
+      providers.length > 1
+        ? providers.join(" + ")
+        : providers[0] || effectiveSource,
+    providers,
+    variants: undefined,
+    mergedChildIds: undefined,
+    siblingVariants: undefined,
+    isVariantCard: true,
+    isVirtualVariant: true,
+    variantGroupId: parentCard.id,
+    variantLabel: cv.label,
+    hasAdminOverride: true,
+    adminNotes: cv.notes || parentCard.adminNotes,
+    cover,
+    hover,
+    count: cvImgs.length,
+    images: cvImgs,
+  };
+}
+
 export function applyCatalogOverrides(
   baseItems: DollItem[],
   overridesMap: Record<string, CatalogOverrideRecord>,
+  options?: { variantDisplayMode?: VariantDisplayMode },
 ): DollItem[] {
+  const globalMode: VariantDisplayMode =
+    options?.variantDisplayMode === "separated" ? "separated" : "grouped";
+
   const baseById = new Map<string, DollItem>();
   for (const item of baseItems) {
     baseById.set(item.id, item);
   }
 
-  // Group children merged into a parent doll
-  const mergedChildrenByParent = new Map<
+  // Partition children merged into a parent doll into folded vs separated
+  const foldedChildrenByParent = new Map<
+    string,
+    { child: DollItem; ov: CatalogOverrideRecord; mode: "images" | "grouped-variant" }[]
+  >();
+  const separatedChildrenByParent = new Map<
     string,
     { child: DollItem; ov: CatalogOverrideRecord }[]
   >();
-  const mergedChildIds = new Set<string>();
+  const allLinkedChildrenByParent = new Map<string, string[]>();
+  const suppressedChildIds = new Set<string>();
 
   for (const item of baseItems) {
     const ov = overridesMap[item.id];
     if (!ov || !ov.mergedIntoId) continue;
     const targetId = ov.mergedIntoId;
     if (targetId === item.id || !baseById.has(targetId)) continue;
-    // Prevent chaining into a hidden/merged parent
+    // Prevent chaining into a merged parent
     const targetOv = overridesMap[targetId];
     if (targetOv?.mergedIntoId) continue;
 
-    mergedChildIds.add(item.id);
-    const list = mergedChildrenByParent.get(targetId) || [];
-    list.push({ child: item, ov });
-    mergedChildrenByParent.set(targetId, list);
+    const allList = allLinkedChildrenByParent.get(targetId) || [];
+    allList.push(item.id);
+    allLinkedChildrenByParent.set(targetId, allList);
+
+    const resolved = resolveChildMode(ov.mergeMode, globalMode);
+    suppressedChildIds.add(item.id);
+
+    if (resolved === "separated-variant") {
+      const sepList = separatedChildrenByParent.get(targetId) || [];
+      sepList.push({ child: item, ov });
+      separatedChildrenByParent.set(targetId, sepList);
+    } else {
+      const foldList = foldedChildrenByParent.get(targetId) || [];
+      foldList.push({ child: item, ov, mode: resolved });
+      foldedChildrenByParent.set(targetId, foldList);
+    }
   }
 
   const output: DollItem[] = [];
 
   for (const base of baseItems) {
-    if (mergedChildIds.has(base.id)) continue;
+    // Children (either folded or emitted alongside their parent family) are handled via parent pass
+    if (suppressedChildIds.has(base.id)) continue;
 
     const ov = overridesMap[base.id];
     if (ov?.hidden) continue;
@@ -186,13 +399,10 @@ export function applyCatalogOverrides(
     const combinedImages: CatalogImage[] = [...baseImages, ...extraImages];
     const seenSrcs = new Set(combinedImages.map((i) => i.src));
     const variants: DollVariant[] = [];
-    const childIds: string[] = [];
 
-    // 3. Children merged into this doll (either as extra images or as variants)
-    const children = mergedChildrenByParent.get(base.id) || [];
-    for (const { child, ov: childOv } of children) {
-      childIds.push(child.id);
-      const mode = childOv.mergeMode === "variant" ? "variant" : "images";
+    // 3. Folded children merged into this doll ("images" or "grouped-variant")
+    const foldedChildren = foldedChildrenByParent.get(base.id) || [];
+    for (const { child, ov: childOv, mode } of foldedChildren) {
       const childSource = childOv.source?.trim() || child.source || "";
       const vLabel =
         childOv.variantLabel?.trim() ||
@@ -204,14 +414,14 @@ export function applyCatalogOverrides(
         .map((img) => ({
           ...img,
           provider: img.provider || inferImageProvider(img.src, childSource),
-          variantId: mode === "variant" ? vId : "base",
+          variantId: mode === "grouped-variant" ? vId : "base",
           variantLabel:
-            mode === "variant"
+            mode === "grouped-variant"
               ? vLabel
               : ov?.variantLabel?.trim() || "Principal",
         }));
 
-      if (mode === "variant" && childImgs.length > 0) {
+      if (mode === "grouped-variant" && childImgs.length > 0) {
         variants.push({
           id: vId,
           label: vLabel,
@@ -232,8 +442,18 @@ export function applyCatalogOverrides(
       }
     }
 
-    // 4. Custom variants authored directly in Admin
+    // 4. Custom variants authored in Admin (partitioned by grouped vs separated)
+    const groupedCustomVariants: CustomVariantInput[] = [];
+    const separatedCustomVariants: CustomVariantInput[] = [];
     for (const cv of ov?.customVariants || []) {
+      if (resolveCustomVariantSeparated(cv.displayBehavior, globalMode)) {
+        separatedCustomVariants.push(cv);
+      } else {
+        groupedCustomVariants.push(cv);
+      }
+    }
+
+    for (const cv of groupedCustomVariants) {
       const cvImgs: CatalogImage[] = (cv.images || [])
         .filter((img) => Boolean(img?.src) && !hiddenSrcSet.has(img.src))
         .map((img, idx) => ({
@@ -266,7 +486,7 @@ export function applyCatalogOverrides(
       }
     }
 
-    // Prepend Principal variant if doll has any variants
+    // Prepend Principal variant if parent retains folded variants
     const finalVariants: DollVariant[] | undefined =
       variants.length > 0
         ? [
@@ -287,19 +507,7 @@ export function applyCatalogOverrides(
           ]
         : undefined;
 
-    // Derive unique providers across all images
-    const providerSet = new Set<string>();
-    for (const img of combinedImages) {
-      if (img.provider) providerSet.add(img.provider);
-    }
-    if (providerSet.size === 0 && effectiveSource) {
-      for (const part of effectiveSource.split("+")) {
-        const clean = part.trim();
-        if (clean) providerSet.add(clean);
-      }
-    }
-    const providers = [...providerSet];
-
+    const providers = deriveProviders(combinedImages, effectiveSource);
     const coverCandidate =
       ov?.coverOverride?.trim() ||
       combinedImages[0]?.thumb ||
@@ -310,27 +518,90 @@ export function applyCatalogOverrides(
         ? combinedImages[1].thumb || combinedImages[1].src
         : "";
 
-    output.push({
+    const linkedChildIds = allLinkedChildrenByParent.get(base.id) || [];
+
+    const parentCard: DollItem = {
       ...base,
       title: ov?.title?.trim() || base.title,
       brand: ov?.brand?.trim() || base.brand,
       character: ov?.character?.trim() || base.character,
       line: ov?.line?.trim() || base.line,
       type: ov?.type?.trim() || base.type,
-      year: ov?.year !== undefined && ov?.year !== null ? ov.year : base.year,
+      year:
+        ov?.year !== undefined && ov?.year !== null ? ov.year : base.year,
       generation: ov?.generation?.trim() || base.generation,
-      source: providers.length > 1 ? providers.join(" + ") : providers[0] || effectiveSource,
+      source:
+        providers.length > 1
+          ? providers.join(" + ")
+          : providers[0] || effectiveSource,
       providers,
       variants: finalVariants,
-      mergedChildIds: childIds.length ? childIds : undefined,
-      hasAdminOverride: Boolean(ov || childIds.length > 0),
+      mergedChildIds: linkedChildIds.length ? linkedChildIds : undefined,
+      hasAdminOverride: Boolean(ov || linkedChildIds.length > 0),
       adminNotes: ov?.adminNotes || undefined,
       badges: Array.isArray(ov?.badges) ? ov.badges : base.badges,
       cover: coverCandidate,
       hover: hoverCandidate,
       count: combinedImages.length,
       images: combinedImages,
-    });
+    };
+
+    // Build separated variant cards (from merged child dolls & separated custom variants)
+    const separatedChildCards: DollItem[] = [];
+    for (const { child, ov: childOv } of separatedChildrenByParent.get(base.id) || []) {
+      if (childOv.hidden) continue;
+      const vLabel =
+        childOv.variantLabel?.trim() ||
+        inferVariantLabel(child.title, parentCard.title);
+      separatedChildCards.push(
+        buildStandaloneItemFromBase(child, childOv, {
+          isVariantCard: true,
+          variantGroupId: base.id,
+          variantLabel: vLabel,
+          hasForcedOverride: true,
+        }),
+      );
+    }
+
+    const separatedCustomCards = separatedCustomVariants.map((cv) =>
+      buildVirtualVariantCard(parentCard, cv, hiddenSrcSet),
+    );
+
+    const familySeparatedCards = [
+      ...separatedChildCards,
+      ...separatedCustomCards,
+    ];
+
+    if (familySeparatedCards.length > 0) {
+      const rawFamilyLinks: Omit<SiblingVariantLink, "isCurrent">[] = [
+        {
+          id: parentCard.id,
+          label: ov?.variantLabel?.trim() || "Principal",
+          cover: parentCard.cover,
+          year: parentCard.year,
+          isParent: true,
+        },
+        ...familySeparatedCards.map((card) => ({
+          id: card.id,
+          label: card.variantLabel || card.title,
+          cover: card.cover,
+          year: card.year,
+        })),
+      ];
+
+      parentCard.siblingVariants = rawFamilyLinks.map((link) => ({
+        ...link,
+        isCurrent: link.id === parentCard.id,
+      }));
+      for (const sepCard of familySeparatedCards) {
+        sepCard.siblingVariants = rawFamilyLinks.map((link) => ({
+          ...link,
+          isCurrent: link.id === sepCard.id,
+        }));
+      }
+    }
+
+    output.push(parentCard, ...familySeparatedCards);
   }
 
   return output;

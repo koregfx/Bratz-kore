@@ -9,6 +9,7 @@ import {
   ImagePlus,
   Layers,
   ListChecks,
+  Pencil,
   Plus,
   RotateCcw,
   Save,
@@ -23,12 +24,14 @@ import type {
   CatalogOverrideRecord,
   CustomVariantInput,
   DollItem,
+  MergeMode,
+  VariantDisplayBehavior,
+  VariantDisplayMode,
 } from "@/types";
 import { norm } from "@/utils/catalog";
 import {
   inferImageProvider,
   inferVariantLabel,
-  KNOWN_PROVIDERS,
   toSmartThumbUrl,
 } from "@/utils/overrides";
 
@@ -37,15 +40,20 @@ interface AdminModalProps {
   initialDollId: string | null;
   baseItems: DollItem[];
   overrides: Record<string, CatalogOverrideRecord>;
+  availableBrands: string[];
+  availableProviders: string[];
+  variantDisplayMode: VariantDisplayMode;
   isLocalOnly: boolean;
   onClose: () => void;
+  onChangeVariantDisplayMode: (mode: VariantDisplayMode) => void;
+  onOpenCollectionsModal?: () => void;
   onSaveOverride: (record: CatalogOverrideRecord) => Promise<boolean>;
   onDeleteOverride: (dollId: string) => Promise<boolean>;
   onMergeDolls: (
     targetDollId: string,
     entries: {
       childDollId: string;
-      mode: "images" | "variant";
+      mode: MergeMode;
       variantLabel?: string;
     }[],
   ) => Promise<boolean>;
@@ -77,13 +85,26 @@ function buildEmptyOverride(dollId: string): CatalogOverrideRecord {
   };
 }
 
+function isVariantMergeMode(mode: MergeMode | null | undefined): boolean {
+  return (
+    mode === "variant" ||
+    mode === "variant-grouped" ||
+    mode === "variant-separate"
+  );
+}
+
 export const AdminModal: React.FC<AdminModalProps> = ({
   open,
   initialDollId,
   baseItems,
   overrides,
+  availableBrands,
+  availableProviders,
+  variantDisplayMode,
   isLocalOnly,
   onClose,
+  onChangeVariantDisplayMode,
+  onOpenCollectionsModal,
   onSaveOverride,
   onDeleteOverride,
   onMergeDolls,
@@ -92,36 +113,52 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [selectedId, setSelectedId] = useState<string>("");
   const [pickerQuery, setPickerQuery] = useState("");
   const [mergeQuery, setMergeQuery] = useState("");
+  const [searchAllCollections, setSearchAllCollections] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // Form draft for the selected doll
+  // Form draft for the selected item
   const [draft, setDraft] = useState<CatalogOverrideRecord | null>(null);
   const [badgesText, setBadgesText] = useState("");
 
+  // Controlled label drafts for linked child items
+  const [childLabels, setChildLabels] = useState<Record<string, string>>({});
+
   // Add extra image form
   const [newImgUrl, setNewImgUrl] = useState("");
-  const [newImgProvider, setNewImgProvider] = useState<string>("Lookin' Bratz");
+  const [newImgProvider, setNewImgProvider] = useState<string>("");
   const [newImgName, setNewImgName] = useState("");
 
   // Add custom variant form
   const [newVarLabel, setNewVarLabel] = useState("");
   const [newVarYear, setNewVarYear] = useState("");
-  const [newVarProvider, setNewVarProvider] = useState<string>("Lookin' Bratz");
+  const [newVarProvider, setNewVarProvider] = useState<string>("");
+  const [newVarBehavior, setNewVarBehavior] =
+    useState<VariantDisplayBehavior>("auto");
   const [newVarNotes, setNewVarNotes] = useState("");
   const [newVarUrls, setNewVarUrls] = useState("");
+
+  // Edit existing custom variant inline
+  const [editingVarId, setEditingVarId] = useState<string | null>(null);
+  const [editVarLabel, setEditVarLabel] = useState("");
+  const [editVarYear, setEditVarYear] = useState("");
+  const [editVarProvider, setEditVarProvider] = useState("");
+  const [editVarBehavior, setEditVarBehavior] =
+    useState<VariantDisplayBehavior>("auto");
+  const [editVarNotes, setEditVarNotes] = useState("");
+  const [editVarUrls, setEditVarUrls] = useState("");
 
   const baseById = useMemo(
     () => new Map(baseItems.map((i) => [i.id, i])),
     [baseItems],
   );
 
-  // Sync selected doll when modal opens
+  // Sync selected item when modal opens
   useEffect(() => {
     if (!open) return;
     if (initialDollId && baseById.has(initialDollId)) {
       setSelectedId(initialDollId);
       setTab("meta");
-    } else if (!selectedId && baseItems.length > 0) {
+    } else if ((!selectedId || !baseById.has(selectedId)) && baseItems.length > 0) {
       setSelectedId(baseItems[0].id);
     }
   }, [open, initialDollId, baseById, baseItems, selectedId]);
@@ -151,9 +188,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         ", ",
       ),
     );
+    const defaultSource =
+      selectedBase.source?.split("+")[0]?.trim() || "";
+    setNewImgProvider(defaultSource);
+    setNewVarProvider(defaultSource);
+    setEditingVarId(null);
   }, [selectedBase, overrides]);
 
-  // Dolls already merged into the currently selected doll
+  // Items already merged/linked into the currently selected item
   const mergedChildren = useMemo(() => {
     if (!selectedBase) return [];
     const out: { item: DollItem; ov: CatalogOverrideRecord }[] = [];
@@ -166,7 +208,22 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     return out;
   }, [selectedBase, overrides, baseById]);
 
-  // Smart sibling suggestions for grouping (same character + line or brand)
+  // Keep controlled child label inputs synced with overrides
+  useEffect(() => {
+    if (!selectedBase) {
+      setChildLabels({});
+      return;
+    }
+    const nextLabels: Record<string, string> = {};
+    for (const { item, ov } of mergedChildren) {
+      nextLabels[item.id] =
+        ov.variantLabel ||
+        inferVariantLabel(item.title, draft?.title || selectedBase.title);
+    }
+    setChildLabels(nextLabels);
+  }, [mergedChildren, selectedBase, draft?.title]);
+
+  // Smart sibling suggestions for grouping / merging
   const mergeSuggestions = useMemo(() => {
     if (!selectedBase) return [];
     const mergedSet = new Set(mergedChildren.map((m) => m.item.id));
@@ -176,9 +233,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       if (i.id === selectedBase.id || mergedSet.has(i.id)) return false;
       const ov = overrides[i.id];
       if (ov?.mergedIntoId) return false;
+      if (!searchAllCollections && selectedBase.brand && i.brand !== selectedBase.brand) {
+        return false;
+      }
       if (q) {
         return norm(
-          `${i.title} ${i.character} ${i.line} ${i.source || ""} ${i.year || ""}`,
+          `${i.title} ${i.brand || ""} ${i.character} ${i.line} ${i.source || ""} ${i.year || ""}`,
         ).includes(q);
       }
       return (
@@ -195,10 +255,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     });
 
     return candidates.slice(0, 60);
-  }, [selectedBase, baseItems, overrides, mergedChildren, mergeQuery]);
+  }, [
+    selectedBase,
+    baseItems,
+    overrides,
+    mergedChildren,
+    mergeQuery,
+    searchAllCollections,
+  ]);
 
-  // Picker list for choosing which doll to edit
-  const filteredPickerDolls = useMemo(() => {
+  // Picker list for choosing which item to edit
+  const filteredPickerItems = useMemo(() => {
     const q = norm(pickerQuery.trim());
     if (!q) return baseItems.slice(0, 80);
     return baseItems
@@ -238,17 +305,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
-  const handleMergeOne = async (
-    child: DollItem,
-    mode: "images" | "variant",
-  ) => {
+  const handleMergeOne = async (child: DollItem, mode: MergeMode) => {
     if (!selectedBase || busy) return;
     setBusy(true);
     try {
-      const suggestedLabel =
-        mode === "variant"
-          ? inferVariantLabel(child.title, draft?.title || selectedBase.title)
-          : undefined;
+      const suggestedLabel = isVariantMergeMode(mode)
+        ? inferVariantLabel(child.title, draft?.title || selectedBase.title)
+        : undefined;
       await onMergeDolls(selectedBase.id, [
         { childDollId: child.id, mode, variantLabel: suggestedLabel },
       ]);
@@ -270,7 +333,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         selectedBase.id,
         pool.map((child) => ({
           childDollId: child.id,
-          mode: "variant" as const,
+          mode: "variant" as MergeMode,
           variantLabel: inferVariantLabel(
             child.title,
             draft?.title || selectedBase.title,
@@ -326,13 +389,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     if (!draft || !newImgUrl.trim()) return;
     const url = newImgUrl.trim();
     if (!url.startsWith("http")) return;
-    const provider = newImgProvider || inferImageProvider(url);
+    const provider =
+      newImgProvider.trim() ||
+      inferImageProvider(url, selectedBase?.source);
     const nextExtra = [
       ...draft.extraImages,
       {
         src: url,
         thumb: toSmartThumbUrl(url),
-        name: newImgName.trim() || `extra_${draft.extraImages.length + 1}.jpg`,
+        name:
+          newImgName.trim() || `extra_${draft.extraImages.length + 1}.jpg`,
         provider,
       },
     ];
@@ -347,18 +413,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       .split(/\r?\n/)
       .map((s) => s.trim())
       .filter((s) => s.startsWith("http"));
+    const providerClean = newVarProvider.trim() || undefined;
 
     const created: CustomVariantInput = {
       id: `var-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       label: newVarLabel.trim(),
       year: newVarYear.trim() ? Number(newVarYear.trim()) || null : null,
-      provider: newVarProvider || undefined,
+      provider: providerClean,
       notes: newVarNotes.trim() || undefined,
+      displayBehavior: newVarBehavior,
       images: urls.map((u, idx) => ({
         src: u,
         thumb: toSmartThumbUrl(u),
         name: `${newVarLabel.trim()}_${idx + 1}.jpg`,
-        provider: newVarProvider || inferImageProvider(u),
+        provider: providerClean || inferImageProvider(u, selectedBase?.source),
       })),
     };
 
@@ -368,25 +436,103 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     });
     setNewVarLabel("");
     setNewVarYear("");
+    setNewVarBehavior("auto");
     setNewVarNotes("");
     setNewVarUrls("");
   };
 
-  const allEditableImages = selectedBase && draft
-    ? [
-        ...selectedBase.images.map((img) => ({
-          ...img,
-          provider:
-            img.provider || inferImageProvider(img.src, selectedBase.source),
-          isExtra: false,
-        })),
-        ...draft.extraImages.map((img) => ({
-          ...img,
-          provider: img.provider || inferImageProvider(img.src),
-          isExtra: true,
-        })),
-      ]
-    : [];
+  const startEditCustomVariant = (cv: CustomVariantInput) => {
+    setEditingVarId(cv.id);
+    setEditVarLabel(cv.label);
+    setEditVarYear(cv.year ? String(cv.year) : "");
+    setEditVarProvider(cv.provider || "");
+    setEditVarBehavior(cv.displayBehavior || "auto");
+    setEditVarNotes(cv.notes || "");
+    setEditVarUrls((cv.images || []).map((img) => img.src).join("\n"));
+  };
+
+  const saveEditCustomVariant = () => {
+    if (!draft || !editingVarId || !editVarLabel.trim()) return;
+    const urls = editVarUrls
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter((s) => s.startsWith("http"));
+    const providerClean = editVarProvider.trim() || undefined;
+
+    setDraft({
+      ...draft,
+      customVariants: draft.customVariants.map((cv) => {
+        if (cv.id !== editingVarId) return cv;
+        const prevByUrl = new Map(cv.images.map((im) => [im.src, im]));
+        return {
+          ...cv,
+          label: editVarLabel.trim(),
+          year: editVarYear.trim() ? Number(editVarYear.trim()) || null : null,
+          provider: providerClean,
+          notes: editVarNotes.trim() || undefined,
+          displayBehavior: editVarBehavior,
+          images: urls.map((u, idx) => {
+            const old = prevByUrl.get(u);
+            return {
+              src: u,
+              thumb: old?.thumb || toSmartThumbUrl(u),
+              name: old?.name || `${editVarLabel.trim()}_${idx + 1}.jpg`,
+              provider:
+                providerClean ||
+                old?.provider ||
+                inferImageProvider(u, selectedBase?.source),
+            };
+          }),
+        };
+      }),
+    });
+    setEditingVarId(null);
+  };
+
+  const linkedVariantChildren = mergedChildren.filter((m) =>
+    isVariantMergeMode(m.ov.mergeMode),
+  );
+
+  const allEditableImages =
+    selectedBase && draft
+      ? [
+          ...selectedBase.images.map((img) => ({
+            ...img,
+            provider:
+              img.provider || inferImageProvider(img.src, selectedBase.source),
+            isExtra: false,
+          })),
+          ...draft.extraImages.map((img) => ({
+            ...img,
+            provider: img.provider || inferImageProvider(img.src),
+            isExtra: true,
+          })),
+        ]
+      : [];
+
+  const renderVariantDisplaySwitch = () => (
+    <div className="admin-variant-mode-bar">
+      <span className="kbd-hint">
+        Vista actual de variantes en la galería:
+      </span>
+      <div className="segmented">
+        <button
+          type="button"
+          className={variantDisplayMode === "grouped" ? "active" : ""}
+          onClick={() => onChangeVariantDisplayMode("grouped")}
+        >
+          Juntas (en 1 ficha)
+        </button>
+        <button
+          type="button"
+          className={variantDisplayMode === "separated" ? "active" : ""}
+          onClick={() => onChangeVariantDisplayMode("separated")}
+        >
+          Separadas (tarjetas propias)
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div
@@ -399,6 +545,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       }}
     >
       <div className="admin-modal-shell">
+        <datalist id="admin-collections-datalist">
+          {availableBrands.map((b) => (
+            <option key={b} value={b} />
+          ))}
+        </datalist>
+        <datalist id="admin-providers-datalist">
+          {availableProviders.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+
         <div className="goal-modal-header">
           <div className="goal-modal-title-wrap">
             <span className="goal-icon-badge admin-badge-icon">
@@ -407,24 +564,40 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             <div>
               <h2>Panel Admin · Editor de Catálogo</h2>
               <p>
-                Edita metadatos, agrupa fichas dentro de otra, configura
-                variantes y gestiona fotos por proveedor
-                {isLocalOnly ? " (guardado local en este navegador)" : " (PostgreSQL · Prisma 8)"}
+                Edita metadatos, une dos fichas en una o configura variantes para
+                mostrarlas juntas o separadas
+                {isLocalOnly
+                  ? " (guardado local en este navegador)"
+                  : " (Supabase)"}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            className="close-modal"
-            aria-label="Cerrar panel admin"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {onOpenCollectionsModal && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  onClose();
+                  onOpenCollectionsModal();
+                }}
+              >
+                <Layers size={14} /> Colecciones
+              </button>
+            )}
+            <button
+              type="button"
+              className="close-modal"
+              aria-label="Cerrar panel admin"
+              onClick={onClose}
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         <div className="admin-layout">
-          {/* LEFT: DOLL PICKER */}
+          {/* LEFT: ITEM PICKER */}
           <aside className="admin-sidebar">
             <div className="goal-inline-search" style={{ width: "100%" }}>
               <Search size={14} />
@@ -433,40 +606,44 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 style={{ width: "100%" }}
                 value={pickerQuery}
                 onChange={(e) => setPickerQuery(e.target.value)}
-                placeholder="Buscar muñeca a editar..."
+                placeholder="Buscar pieza a editar..."
               />
             </div>
 
             <div className="admin-picker-list">
-              {filteredPickerDolls.map((doll) => {
-                const ov = overrides[doll.id];
-                const isSelected = doll.id === selectedId;
+              {filteredPickerItems.map((item) => {
+                const ov = overrides[item.id];
+                const isSelected = item.id === selectedId;
                 return (
                   <button
-                    key={doll.id}
+                    key={item.id}
                     type="button"
                     className={`goal-doll-pick ${isSelected ? "selected" : ""}`}
                     onClick={() => {
-                      setSelectedId(doll.id);
+                      setSelectedId(item.id);
                       if (tab === "summary") setTab("meta");
                     }}
                   >
                     <img
-                      src={doll.cover}
+                      src={item.cover}
                       alt=""
                       loading="lazy"
                       referrerPolicy="no-referrer"
                     />
                     <div className="goal-doll-pick-info">
-                      <strong>{ov?.title || doll.title}</strong>
+                      <strong>{ov?.title || item.title}</strong>
                       <span>
-                        {doll.brand ? `${doll.brand} · ` : ""}
-                        {doll.source || inferImageProvider(doll.cover)}
+                        {item.brand ? `${item.brand} · ` : ""}
+                        {item.source || inferImageProvider(item.cover)}
                       </span>
                     </div>
                     {ov?.hidden && <span className="pill pill-year">Oculta</span>}
                     {ov?.mergedIntoId && (
-                      <span className="pill pill-goal">Agrupada</span>
+                      <span className="pill pill-goal">
+                        {isVariantMergeMode(ov.mergeMode)
+                          ? "Variante"
+                          : "Unida"}
+                      </span>
                     )}
                   </button>
                 );
@@ -489,7 +666,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 className={tab === "merge" ? "active" : ""}
                 onClick={() => setTab("merge")}
               >
-                <GitMerge size={14} /> Agrupar ({mergedChildren.length})
+                <GitMerge size={14} /> Unir / Agrupar ({mergedChildren.length})
               </button>
               <button
                 type="button"
@@ -497,8 +674,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 onClick={() => setTab("variants")}
               >
                 <Layers size={14} /> Variantes (
-                {mergedChildren.filter((m) => m.ov.mergeMode === "variant")
-                  .length + (draft?.customVariants.length || 0)}
+                {linkedVariantChildren.length +
+                  (draft?.customVariants.length || 0)}
                 )
               </button>
               <button
@@ -548,7 +725,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     disabled={busy}
                     onClick={() => void handleSaveCurrent()}
                   >
-                    <Save size={13} /> {busy ? "Guardando..." : "Guardar cambios"}
+                    <Save size={13} />{" "}
+                    {busy ? "Guardando..." : "Guardar cambios"}
                   </button>
                 </div>
               </div>
@@ -559,7 +737,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               <div className="admin-pane-scroll">
                 <div className="prefs-two-cols">
                   <div className="auth-field" style={{ gridColumn: "1 / -1" }}>
-                    <label>Título de la muñeca</label>
+                    <label>Título de la ficha</label>
                     <input
                       type="text"
                       className="goal-name-input"
@@ -572,21 +750,21 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
 
                   <div className="auth-field">
-                    <label>Franquicia</label>
-                    <select
+                    <label>Colección / Marca</label>
+                    <input
+                      type="text"
                       className="ctrl"
-                      value={draft.brand ?? selectedBase.brand ?? "Bratz"}
+                      list="admin-collections-datalist"
+                      value={draft.brand ?? selectedBase.brand ?? ""}
                       onChange={(e) =>
                         setDraft({ ...draft, brand: e.target.value })
                       }
-                    >
-                      <option value="Bratz">Bratz</option>
-                      <option value="Monster High">Monster High</option>
-                    </select>
+                      placeholder="Nombre de la colección..."
+                    />
                   </div>
 
                   <div className="auth-field">
-                    <label>Personaje</label>
+                    <label>Personaje / Categoría</label>
                     <input
                       type="text"
                       className="ctrl"
@@ -598,7 +776,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
 
                   <div className="auth-field">
-                    <label>Línea / Colección</label>
+                    <label>Línea / Serie</label>
                     <input
                       type="text"
                       className="ctrl"
@@ -644,28 +822,22 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       onChange={(e) =>
                         setDraft({ ...draft, generation: e.target.value })
                       }
-                      placeholder="G1, G2, G3, Collector, Bratz (2001–2009)..."
+                      placeholder="Ej. Serie 1, G1, Collector, 2005–2010..."
                     />
                   </div>
 
                   <div className="auth-field">
                     <label>Proveedor principal</label>
-                    <select
+                    <input
+                      type="text"
                       className="ctrl"
+                      list="admin-providers-datalist"
                       value={draft.source ?? selectedBase.source ?? ""}
                       onChange={(e) =>
                         setDraft({ ...draft, source: e.target.value })
                       }
-                    >
-                      <option value={selectedBase.source || ""}>
-                        {selectedBase.source || "Automático"}
-                      </option>
-                      {KNOWN_PROVIDERS.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Ej. Oficial, Archivo, Externo..."
+                    />
                   </div>
 
                   <div className="auth-field">
@@ -688,19 +860,21 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       className="ctrl"
                       value={badgesText}
                       onChange={(e) => setBadgesText(e.target.value)}
-                      placeholder="Collector, Skullector, Reproduction"
+                      placeholder="Collector, Edición Limitada, Reproduction..."
                     />
                   </div>
 
                   <div className="auth-field" style={{ gridColumn: "1 / -1" }}>
-                    <label>Notas editoriales del archivo (visibles en la ficha)</label>
+                    <label>
+                      Notas editoriales del archivo (visibles en la ficha)
+                    </label>
                     <textarea
                       className="admin-textarea"
                       value={draft.adminNotes || ""}
                       onChange={(e) =>
                         setDraft({ ...draft, adminNotes: e.target.value })
                       }
-                      placeholder="Ej. Incluye diferencias de screening entre V1 y V2..."
+                      placeholder="Ej. Incluye diferencias de edición entre V1 y V2..."
                     />
                   </div>
                 </div>
@@ -718,93 +892,133 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </div>
             )}
 
-            {/* TAB 2: MERGE / GROUP DOLLS */}
+            {/* TAB 2: MERGE / GROUP ITEMS */}
             {tab === "merge" && selectedBase && draft && (
               <div className="admin-pane-scroll">
+                {renderVariantDisplaySwitch()}
+
                 <div className="admin-section-box">
                   <div className="goal-config-head">
                     <span className="goal-section-label">
-                      Fichas agrupadas dentro de esta muñeca (
-                      {mergedChildren.length})
+                      Fichas unidas o vinculadas aquí ({mergedChildren.length})
                     </span>
                   </div>
                   {mergedChildren.length === 0 ? (
                     <p className="kbd-hint" style={{ margin: 0 }}>
-                      Todavía no hay otras fichas agrupadas aquí. Puedes unir
-                      muñecas duplicadas (solo sus fotos) o agrupar versiones
-                      como variantes seleccionables.
+                      Todavía no hay otras fichas vinculadas aquí. Usa{" "}
+                      <strong>+ Unir (1 ficha)</strong> para fusionar duplicados
+                      en una sola ficha, o <strong>+ Variante</strong> para
+                      vincular versiones que puedan mostrarse juntas o separadas.
                     </p>
                   ) : (
                     <div className="admin-merged-list">
-                      {mergedChildren.map(({ item, ov }) => (
-                        <div key={item.id} className="admin-merged-row">
-                          <img
-                            src={item.cover}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                          />
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <strong>{item.title}</strong>
-                            <div className="kbd-hint">
-                              {item.count} fotos ·{" "}
-                              {item.source || inferImageProvider(item.cover)}
-                            </div>
-                            <div className="admin-merge-inline">
-                              <select
-                                className="ctrl"
-                                style={{ height: 30, fontSize: "0.78rem" }}
-                                value={ov.mergeMode || "images"}
-                                onChange={(e) =>
-                                  void handleUpdateMergedChild(ov, {
-                                    mergeMode: e.target.value as
-                                      | "images"
-                                      | "variant",
-                                    variantLabel:
-                                      e.target.value === "variant"
-                                        ? ov.variantLabel ||
-                                          inferVariantLabel(
-                                            item.title,
-                                            draft.title || selectedBase.title,
-                                          )
-                                        : ov.variantLabel,
-                                  })
-                                }
-                              >
-                                <option value="images">Solo sumar fotos</option>
-                                <option value="variant">Como variante</option>
-                              </select>
-                              {ov.mergeMode === "variant" && (
-                                <input
-                                  type="text"
+                      {mergedChildren.map(({ item, ov }) => {
+                        const mode = ov.mergeMode || "images";
+                        const showVariantLabel = isVariantMergeMode(mode);
+                        const labelDraft =
+                          childLabels[item.id] ??
+                          (ov.variantLabel ||
+                            inferVariantLabel(
+                              item.title,
+                              draft.title || selectedBase.title,
+                            ));
+                        return (
+                          <div key={item.id} className="admin-merged-row">
+                            <img
+                              src={item.cover}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                            />
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <strong>{item.title}</strong>
+                              <div className="kbd-hint">
+                                {item.brand ? `${item.brand} · ` : ""}
+                                {item.count} fotos ·{" "}
+                                {item.source || inferImageProvider(item.cover)}
+                              </div>
+                              <div className="admin-merge-inline">
+                                <select
                                   className="ctrl"
                                   style={{ height: 30, fontSize: "0.78rem" }}
-                                  defaultValue={
-                                    ov.variantLabel ||
-                                    inferVariantLabel(
-                                      item.title,
-                                      draft.title || selectedBase.title,
-                                    )
-                                  }
-                                  placeholder="Nombre variante..."
-                                  onBlur={(e) =>
+                                  value={mode}
+                                  onChange={(e) => {
+                                    const nextMode = e.target
+                                      .value as MergeMode;
                                     void handleUpdateMergedChild(ov, {
-                                      variantLabel: e.target.value.trim(),
-                                    })
-                                  }
-                                />
-                              )}
+                                      mergeMode: nextMode,
+                                      variantLabel: isVariantMergeMode(nextMode)
+                                        ? labelDraft
+                                        : ov.variantLabel,
+                                    });
+                                  }}
+                                >
+                                  <option value="images">
+                                    Unidas en 1 ficha (solo fotos · siempre
+                                    juntas)
+                                  </option>
+                                  <option value="variant">
+                                    Variante (según config. Juntas/Separadas)
+                                  </option>
+                                  <option value="variant-grouped">
+                                    Variante (siempre agrupada)
+                                  </option>
+                                  <option value="variant-separate">
+                                    Variante (siempre separada)
+                                  </option>
+                                </select>
+                                {showVariantLabel && (
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      gap: 4,
+                                      flex: 1,
+                                      minWidth: 160,
+                                    }}
+                                  >
+                                    <input
+                                      type="text"
+                                      className="ctrl"
+                                      style={{ height: 30, fontSize: "0.78rem" }}
+                                      value={labelDraft}
+                                      placeholder="Nombre variante..."
+                                      onChange={(e) =>
+                                        setChildLabels((prev) => ({
+                                          ...prev,
+                                          [item.id]: e.target.value,
+                                        }))
+                                      }
+                                      onBlur={() => {
+                                        const clean = labelDraft.trim();
+                                        if (clean !== (ov.variantLabel || "")) {
+                                          void handleUpdateMergedChild(ov, {
+                                            variantLabel: clean,
+                                          });
+                                        }
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                          e.preventDefault();
+                                          void handleUpdateMergedChild(ov, {
+                                            variantLabel: labelDraft.trim(),
+                                          });
+                                        }
+                                      }}
+                                    />
+                                  </div>
+                                )}
+                              </div>
                             </div>
+                            <button
+                              type="button"
+                              className="mini-btn"
+                              disabled={busy}
+                              onClick={() => void handleUnmerge(item.id)}
+                            >
+                              <Unlink size={12} /> Desvincular
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            className="mini-btn"
-                            disabled={busy}
-                            onClick={() => void handleUnmerge(item.id)}
-                          >
-                            <Unlink size={12} /> Desagrupar
-                          </button>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -812,19 +1026,36 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 <div className="admin-section-box">
                   <div className="goal-config-head">
                     <span className="goal-section-label">
-                      Agrupar otra muñeca aquí ({mergeSuggestions.length}{" "}
-                      {mergeQuery ? "resultados" : "sugerencias de la misma línea"})
+                      Unir otra ficha aquí ({mergeSuggestions.length}{" "}
+                      {mergeQuery
+                        ? "resultados"
+                        : "sugerencias de la misma línea"}
+                      )
                     </span>
-                    {!mergeQuery && mergeSuggestions.length > 0 && (
-                      <button
-                        type="button"
-                        className="btn btn-cyan btn-sm"
-                        disabled={busy}
-                        onClick={() => void handleMergeAllSuggestedAsVariants()}
-                      >
-                        <Layers size={13} /> Agrupar sugeridas como variantes
-                      </button>
-                    )}
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <label className="check-row" style={{ margin: 0, fontSize: "0.78rem" }}>
+                        <input
+                          type="checkbox"
+                          checked={searchAllCollections}
+                          onChange={(e) =>
+                            setSearchAllCollections(e.target.checked)
+                          }
+                        />
+                        <span>Todas las colecciones</span>
+                      </label>
+                      {!mergeQuery && mergeSuggestions.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-cyan btn-sm"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleMergeAllSuggestedAsVariants()
+                          }
+                        >
+                          <Layers size={13} /> Vincular sugeridas como variantes
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="goal-inline-search" style={{ width: "100%" }}>
@@ -834,7 +1065,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       style={{ width: "100%" }}
                       value={mergeQuery}
                       onChange={(e) => setMergeQuery(e.target.value)}
-                      placeholder="Buscar cualquier otra muñeca del catálogo para fusionar aquí..."
+                      placeholder="Buscar otra ficha del catálogo para unir o vincular..."
                     />
                   </div>
 
@@ -850,6 +1081,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <strong>{cand.title}</strong>
                           <div className="kbd-hint">
+                            {cand.brand ? `${cand.brand} · ` : ""}
                             {cand.line} · {cand.count} fotos ·{" "}
                             {cand.source || inferImageProvider(cand.cover)}
                           </div>
@@ -859,16 +1091,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             type="button"
                             className="mini-btn"
                             disabled={busy}
-                            title="Añade sus fotos dentro de esta ficha manteniendo el proveedor"
+                            title="Fusiona ambas piezas en 1 sola ficha sumando sus fotos"
                             onClick={() => void handleMergeOne(cand, "images")}
                           >
-                            + Fotos
+                            + Unir (1 ficha)
                           </button>
                           <button
                             type="button"
                             className="mini-btn active"
                             disabled={busy}
-                            title="Agrupa esta ficha como una variante seleccionable"
+                            title="Vincula como variante (configurable juntas o separadas)"
                             onClick={() => void handleMergeOne(cand, "variant")}
                           >
                             + Variante
@@ -878,8 +1110,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     ))}
                     {mergeSuggestions.length === 0 && (
                       <p className="kbd-hint">
-                        No hay sugerencias automáticas; usa el buscador arriba
-                        para encontrar otra ficha.
+                        No hay sugerencias automáticas; usa el buscador arriba o
+                        activa &quot;Todas las colecciones&quot;.
                       </p>
                     )}
                   </div>
@@ -890,14 +1122,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             {/* TAB 3: VARIANTS */}
             {tab === "variants" && selectedBase && draft && (
               <div className="admin-pane-scroll">
+                {renderVariantDisplaySwitch()}
+
                 <div className="admin-section-box">
                   <span className="goal-section-label">
-                    Variantes configuradas en esta muñeca
+                    Variantes configuradas en esta ficha
                   </span>
                   <div className="admin-merged-list">
-                    {mergedChildren
-                      .filter((m) => m.ov.mergeMode === "variant")
-                      .map(({ item, ov }) => (
+                    {linkedVariantChildren.map(({ item, ov }) => {
+                      const mode = ov.mergeMode || "variant";
+                      const labelDraft =
+                        childLabels[item.id] ??
+                        (ov.variantLabel ||
+                          inferVariantLabel(
+                            item.title,
+                            draft.title || selectedBase.title,
+                          ));
+                      return (
                         <div key={item.id} className="admin-merged-row">
                           <img
                             src={item.cover}
@@ -905,16 +1146,53 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             referrerPolicy="no-referrer"
                           />
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <strong>
-                              {ov.variantLabel ||
-                                inferVariantLabel(
-                                  item.title,
-                                  draft.title || selectedBase.title,
-                                )}
-                            </strong>
+                            <strong>{labelDraft}</strong>
                             <div className="kbd-hint">
-                              Desde ficha agrupada: {item.title} ({item.count}{" "}
+                              Desde ficha vinculada: {item.title} ({item.count}{" "}
                               fotos)
+                            </div>
+                            <div className="admin-merge-inline">
+                              <select
+                                className="ctrl"
+                                style={{ height: 30, fontSize: "0.78rem" }}
+                                value={mode}
+                                onChange={(e) =>
+                                  void handleUpdateMergedChild(ov, {
+                                    mergeMode: e.target.value as MergeMode,
+                                  })
+                                }
+                              >
+                                <option value="variant">
+                                  Según config. (Juntas/Separadas)
+                                </option>
+                                <option value="variant-grouped">
+                                  Siempre agrupada
+                                </option>
+                                <option value="variant-separate">
+                                  Siempre separada
+                                </option>
+                              </select>
+                              <input
+                                type="text"
+                                className="ctrl"
+                                style={{ height: 30, fontSize: "0.78rem" }}
+                                value={labelDraft}
+                                placeholder="Nombre variante..."
+                                onChange={(e) =>
+                                  setChildLabels((prev) => ({
+                                    ...prev,
+                                    [item.id]: e.target.value,
+                                  }))
+                                }
+                                onBlur={() => {
+                                  const clean = labelDraft.trim();
+                                  if (clean !== (ov.variantLabel || "")) {
+                                    void handleUpdateMergedChild(ov, {
+                                      variantLabel: clean,
+                                    });
+                                  }
+                                }}
+                              />
                             </div>
                           </div>
                           <button
@@ -926,56 +1204,223 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             <Unlink size={12} /> Quitar
                           </button>
                         </div>
-                      ))}
+                      );
+                    })}
 
-                    {draft.customVariants.map((cv) => (
-                      <div key={cv.id} className="admin-merged-row">
-                        {cv.images[0] ? (
-                          <img
-                            src={cv.images[0].thumb || cv.images[0].src}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                          />
-                        ) : (
-                          <div className="admin-thumb-placeholder">
-                            <Layers size={16} />
+                    {draft.customVariants.map((cv) => {
+                      const isEditingVar = editingVarId === cv.id;
+                      return (
+                        <div
+                          key={cv.id}
+                          className="admin-merged-row"
+                          style={{ flexDirection: "column", alignItems: "stretch" }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 10,
+                            }}
+                          >
+                            {cv.images[0] ? (
+                              <img
+                                src={cv.images[0].thumb || cv.images[0].src}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              <div className="admin-thumb-placeholder">
+                                <Layers size={16} />
+                              </div>
+                            )}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <strong>{cv.label}</strong>
+                              <div className="kbd-hint">
+                                Variante manual · {cv.images.length} fotos
+                                {cv.year ? ` · ${cv.year}` : ""}
+                                {cv.provider ? ` · ${cv.provider}` : ""}
+                              </div>
+                              {cv.notes && (
+                                <div className="kbd-hint">{cv.notes}</div>
+                              )}
+                              <div className="admin-merge-inline">
+                                <select
+                                  className="ctrl"
+                                  style={{ height: 30, fontSize: "0.78rem" }}
+                                  value={cv.displayBehavior || "auto"}
+                                  onChange={(e) => {
+                                    const behavior = e.target
+                                      .value as VariantDisplayBehavior;
+                                    setDraft({
+                                      ...draft,
+                                      customVariants: draft.customVariants.map(
+                                        (v) =>
+                                          v.id === cv.id
+                                            ? { ...v, displayBehavior: behavior }
+                                            : v,
+                                      ),
+                                    });
+                                  }}
+                                >
+                                  <option value="auto">
+                                    Según config. (Juntas/Separadas)
+                                  </option>
+                                  <option value="grouped">
+                                    Siempre agrupada
+                                  </option>
+                                  <option value="separated">
+                                    Siempre separada
+                                  </option>
+                                </select>
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", gap: 6 }}>
+                              <button
+                                type="button"
+                                className="mini-btn"
+                                onClick={() =>
+                                  isEditingVar
+                                    ? setEditingVarId(null)
+                                    : startEditCustomVariant(cv)
+                                }
+                              >
+                                <Pencil size={12} />{" "}
+                                {isEditingVar ? "Cerrar" : "Editar"}
+                              </button>
+                              <button
+                                type="button"
+                                className="mini-btn btn-danger-mini"
+                                onClick={() =>
+                                  setDraft({
+                                    ...draft,
+                                    customVariants:
+                                      draft.customVariants.filter(
+                                        (v) => v.id !== cv.id,
+                                      ),
+                                  })
+                                }
+                              >
+                                <Trash2 size={12} /> Borrar
+                              </button>
+                            </div>
                           </div>
-                        )}
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <strong>{cv.label}</strong>
-                          <div className="kbd-hint">
-                            Variante manual · {cv.images.length} fotos
-                            {cv.year ? ` · ${cv.year}` : ""}
-                            {cv.provider ? ` · ${cv.provider}` : ""}
-                          </div>
-                          {cv.notes && (
-                            <div className="kbd-hint">{cv.notes}</div>
+
+                          {isEditingVar && (
+                            <div className="collection-inline-edit">
+                              <div className="prefs-two-cols">
+                                <div className="auth-field">
+                                  <label>Nombre *</label>
+                                  <input
+                                    type="text"
+                                    className="ctrl"
+                                    value={editVarLabel}
+                                    onChange={(e) =>
+                                      setEditVarLabel(e.target.value)
+                                    }
+                                  />
+                                </div>
+                                <div className="auth-field">
+                                  <label>Año</label>
+                                  <input
+                                    type="text"
+                                    className="ctrl"
+                                    value={editVarYear}
+                                    onChange={(e) =>
+                                      setEditVarYear(e.target.value)
+                                    }
+                                  />
+                                </div>
+                                <div className="auth-field">
+                                  <label>Proveedor</label>
+                                  <input
+                                    type="text"
+                                    className="ctrl"
+                                    list="admin-providers-datalist"
+                                    value={editVarProvider}
+                                    onChange={(e) =>
+                                      setEditVarProvider(e.target.value)
+                                    }
+                                  />
+                                </div>
+                                <div className="auth-field">
+                                  <label>Visibilidad en galería</label>
+                                  <select
+                                    className="ctrl"
+                                    value={editVarBehavior}
+                                    onChange={(e) =>
+                                      setEditVarBehavior(
+                                        e.target
+                                          .value as VariantDisplayBehavior,
+                                      )
+                                    }
+                                  >
+                                    <option value="auto">
+                                      Según config. (Juntas/Separadas)
+                                    </option>
+                                    <option value="grouped">
+                                      Siempre agrupada
+                                    </option>
+                                    <option value="separated">
+                                      Siempre separada
+                                    </option>
+                                  </select>
+                                </div>
+                                <div
+                                  className="auth-field"
+                                  style={{ gridColumn: "1 / -1" }}
+                                >
+                                  <label>Notas</label>
+                                  <input
+                                    type="text"
+                                    className="ctrl"
+                                    value={editVarNotes}
+                                    onChange={(e) =>
+                                      setEditVarNotes(e.target.value)
+                                    }
+                                  />
+                                </div>
+                                <div
+                                  className="auth-field"
+                                  style={{ gridColumn: "1 / -1" }}
+                                >
+                                  <label>URLs de imágenes (1 por línea)</label>
+                                  <textarea
+                                    className="admin-textarea"
+                                    value={editVarUrls}
+                                    onChange={(e) =>
+                                      setEditVarUrls(e.target.value)
+                                    }
+                                  />
+                                </div>
+                              </div>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "flex-end",
+                                  gap: 8,
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  className="btn btn-cyan btn-sm"
+                                  disabled={!editVarLabel.trim()}
+                                  onClick={saveEditCustomVariant}
+                                >
+                                  <Check size={13} /> Aplicar cambios (luego pulsa Guardar)
+                                </button>
+                              </div>
+                            </div>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          className="mini-btn btn-danger-mini"
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              customVariants: draft.customVariants.filter(
-                                (v) => v.id !== cv.id,
-                              ),
-                            })
-                          }
-                        >
-                          <Trash2 size={12} /> Borrar
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
 
-                    {mergedChildren.filter((m) => m.ov.mergeMode === "variant")
-                      .length === 0 &&
+                    {linkedVariantChildren.length === 0 &&
                       draft.customVariants.length === 0 && (
                         <p className="kbd-hint" style={{ margin: 0 }}>
-                          Esta muñeca aún no tiene variantes. Puedes crear una
-                          abajo o agrupar otras fichas desde la pestaña{" "}
-                          <strong>Agrupar</strong>.
+                          Esta ficha aún no tiene variantes. Puedes crear una
+                          abajo o vincular otras fichas desde la pestaña{" "}
+                          <strong>Unir / Agrupar</strong>.
                         </p>
                       )}
                   </div>
@@ -993,7 +1438,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         className="ctrl"
                         value={newVarLabel}
                         onChange={(e) => setNewVarLabel(e.target.value)}
-                        placeholder="Ej. V2, Labios rosas, Caja EU..."
+                        placeholder="Ej. V2, Edición EU, Variante B..."
                       />
                     </div>
                     <div className="auth-field">
@@ -1008,39 +1453,62 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     </div>
                     <div className="auth-field">
                       <label>Proveedor de las fotos</label>
-                      <select
+                      <input
+                        type="text"
                         className="ctrl"
+                        list="admin-providers-datalist"
                         value={newVarProvider}
                         onChange={(e) => setNewVarProvider(e.target.value)}
-                      >
-                        {KNOWN_PROVIDERS.map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Ej. Oficial, Archivo, Externo..."
+                      />
                     </div>
                     <div className="auth-field">
+                      <label>Mostrar en galería</label>
+                      <select
+                        className="ctrl"
+                        value={newVarBehavior}
+                        onChange={(e) =>
+                          setNewVarBehavior(
+                            e.target.value as VariantDisplayBehavior,
+                          )
+                        }
+                      >
+                        <option value="auto">
+                          Según config. (Juntas/Separadas)
+                        </option>
+                        <option value="grouped">Siempre agrupada</option>
+                        <option value="separated">Siempre separada</option>
+                      </select>
+                    </div>
+                    <div className="auth-field" style={{ gridColumn: "1 / -1" }}>
                       <label>Notas de la variante</label>
                       <input
                         type="text"
                         className="ctrl"
                         value={newVarNotes}
                         onChange={(e) => setNewVarNotes(e.target.value)}
-                        placeholder="Diferencias de maquillaje, caja..."
+                        placeholder="Diferencias de acabado, caja, accesorios..."
                       />
                     </div>
                     <div className="auth-field" style={{ gridColumn: "1 / -1" }}>
-                      <label>URLs de imágenes de esta variante (1 por línea)</label>
+                      <label>
+                        URLs de imágenes de esta variante (1 por línea)
+                      </label>
                       <textarea
                         className="admin-textarea"
                         value={newVarUrls}
                         onChange={(e) => setNewVarUrls(e.target.value)}
-                        placeholder="https://images.squarespace-cdn.com/..."
+                        placeholder="https://..."
                       />
                     </div>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      gap: 8,
+                    }}
+                  >
                     <button
                       type="button"
                       className="btn btn-cyan btn-sm"
@@ -1074,17 +1542,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     </div>
                     <div className="auth-field">
                       <label>Proveedor</label>
-                      <select
+                      <input
+                        type="text"
                         className="ctrl"
+                        list="admin-providers-datalist"
                         value={newImgProvider}
                         onChange={(e) => setNewImgProvider(e.target.value)}
-                      >
-                        {KNOWN_PROVIDERS.map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Ej. Oficial, Archivo, Externo..."
+                      />
                     </div>
                     <div className="auth-field">
                       <label>Nombre / descripción</label>
@@ -1113,7 +1578,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   {allEditableImages.map((img, idx) => {
                     const isHidden = draft.hiddenImageSrcs.includes(img.src);
                     const thumb = img.thumb || img.src;
-                    const isCover = draft.coverOverride === thumb || draft.coverOverride === img.src;
+                    const isCover =
+                      draft.coverOverride === thumb ||
+                      draft.coverOverride === img.src;
                     return (
                       <div
                         key={`${img.src}-${idx}`}
@@ -1163,7 +1630,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             <button
                               type="button"
                               className="mini-btn"
-                              title={isHidden ? "Mostrar imagen" : "Ocultar imagen"}
+                              title={
+                                isHidden ? "Mostrar imagen" : "Ocultar imagen"
+                              }
                               onClick={() => {
                                 const next = isHidden
                                   ? draft.hiddenImageSrcs.filter(
@@ -1173,7 +1642,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                                 setDraft({ ...draft, hiddenImageSrcs: next });
                               }}
                             >
-                              {isHidden ? <Eye size={11} /> : <EyeOff size={11} />}
+                              {isHidden ? (
+                                <Eye size={11} />
+                              ) : (
+                                <EyeOff size={11} />
+                              )}
                             </button>
                           )}
                         </div>
@@ -1188,11 +1661,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             {tab === "summary" && (
               <div className="admin-pane-scroll">
                 <span className="goal-section-label">
-                  Historial de ediciones del administrador ({overrideList.length})
+                  Historial de ediciones del administrador ({overrideList.length}
+                  )
                 </span>
                 {overrideList.length === 0 ? (
                   <p className="kbd-hint">
-                    Aún no has editado, agrupado ni ocultado ninguna muñeca.
+                    Aún no has editado, unido ni ocultado ninguna ficha.
                   </p>
                 ) : (
                   <div className="admin-merged-list">
@@ -1217,7 +1691,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             <div className="kbd-hint">
                               {ov.hidden && "Oculta · "}
                               {target &&
-                                `Agrupada (${ov.mergeMode === "variant" ? `variante: ${ov.variantLabel || "—"}` : "imágenes"}) dentro de "${target.title}" · `}
+                                `${
+                                  isVariantMergeMode(ov.mergeMode)
+                                    ? `Variante (${ov.variantLabel || "—"} · ${
+                                        ov.mergeMode === "variant-grouped"
+                                          ? "siempre juntas"
+                                          : ov.mergeMode === "variant-separate"
+                                            ? "siempre separada"
+                                            : "auto"
+                                      })`
+                                    : "Unida en 1 ficha (imágenes)"
+                                } dentro de "${target.title}" · `}
                               {ov.customVariants.length > 0 &&
                                 `${ov.customVariants.length} variantes manuales · `}
                               {ov.extraImages.length > 0 &&

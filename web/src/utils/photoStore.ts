@@ -205,6 +205,15 @@ export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   return res.blob();
 }
 
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("No se pudo leer la imagen"));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export function sanitizeImportedPhotos(raw: unknown): UserPhotoRecord[] {
   if (!Array.isArray(raw)) return [];
   const out: UserPhotoRecord[] = [];

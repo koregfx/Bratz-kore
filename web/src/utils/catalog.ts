@@ -1,5 +1,6 @@
 import type {
   BackdropMode,
+  CollectionDefinition,
   CollectionGoal,
   CustomDollRecord,
   DollItem,
@@ -10,99 +11,77 @@ import type {
   UserPreferences,
   ViewMode,
 } from "../types";
+import {
+  getCollectionAccentColor,
+  hashColorFromPalette,
+  slugifyId,
+} from "./collections";
+import {
+  createDefaultShopState,
+  sanitizeDisplayStatusMap,
+  sanitizeShopPricesMap,
+  sanitizeShopState,
+} from "./shop";
+import {
+  sanitizeMonthlyBudget,
+  sanitizePurchasesList,
+  sanitizeWishlistMetaMap,
+} from "./purchases";
 
-export const STORAGE_KEY = "dolls_registry_bratz_mh_v1";
+export const STORAGE_KEY = "collector_archive_state_v1";
+// Backward-compatibility alias for local browser data saved prior to multi-collection refactor
+const LEGACY_STORAGE_KEYS = ["dolls_registry_bratz_mh_v1"];
+
+export function hasPersistedUserState(storageKey = STORAGE_KEY): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (window.localStorage.getItem(storageKey)) return true;
+    if (storageKey === STORAGE_KEY) {
+      return LEGACY_STORAGE_KEYS.some((k) =>
+        Boolean(window.localStorage.getItem(k)),
+      );
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return false;
+}
 export const PREFS_STORAGE_KEY = "dolls_registry_prefs_v1";
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   displayName: "",
   favoriteBrand: "all",
-  themeAccent: "bratz",
+  themeAccent: "crimson",
   defaultView: "grid",
   defaultSort: "title-asc",
   cardSize: 235,
   defaultBackdrop: "white",
+  variantDisplayMode: "grouped",
 };
 
-export const BRAND_COLORS: Record<string, string> = {
-  Bratz: "#ff2593",
-  "Monster High": "#a855f7",
-};
-
-export function getBrandColor(brand?: string): string {
-  if (!brand) return "#ff2593";
-  return BRAND_COLORS[brand] || "#48d1ff";
+export function getBrandColor(
+  brand?: string,
+  collectionsByName?: Map<string, CollectionDefinition>,
+): string {
+  return getCollectionAccentColor(brand, collectionsByName);
 }
 
-export const CHAR_COLORS: Record<string, string> = {
-  // Bratz
-  Cloe: "#5ecbff",
-  Jade: "#ff4d79",
-  Sasha: "#ff9e44",
-  Yasmin: "#c06cff",
-  Meygan: "#fb7185",
-  Dana: "#38bdf8",
-  Fianna: "#f59e0b",
-  Nevra: "#a855f7",
-  Roxxi: "#ef4444",
-  Phoebe: "#f472b6",
-  Felicia: "#34d399",
-  Kumi: "#60a5fa",
-  Tiana: "#fb923c",
-  "Karol G": "#ff59b4",
-  Lisa: "#ffd15c",
-  Tyla: "#f59e0b",
-  "Alysa Liu": "#7dd3fc",
-  "Kylie Jenner": "#ec4899",
-  "Packs y Bundles": "#38e8a8",
-  "Blind Box": "#f472b6",
-  "Accesorios y Mini": "#a78bfa",
-  // Monster High
-  Draculaura: "#ff4db8",
-  "Frankie Stein": "#38e8a8",
-  "Clawdeen Wolf": "#a855f7",
-  "Lagoona Blue": "#38bdf8",
-  "Cleo de Nile": "#ffd15c",
-  "Ghoulia Yelps": "#ef4444",
-  "Abbey Bominable": "#7dd3fc",
-  "Spectra Vondergeist": "#c084fc",
-  Twyla: "#6ee7b7",
-  "Toralei Stripe": "#fb923c",
-  Operetta: "#f43f5e",
-  "Rochelle Goyle": "#f9a8d4",
-  "Venus McFlytrap": "#4ade80",
-  "Deuce Gorgon": "#22c55e",
-  "Catty Noir": "#e879f9",
-  "Skelita Calaveras": "#facc15",
-  "Jinafire Long": "#10b981",
-  "Robecca Steam": "#d97706",
-  "Nefera de Nile": "#2dd4bf",
-  "Howleen Wolf": "#fb7185",
-  Elissabat: "#c026d3",
-  Skullector: "#ff2593",
-};
-
 export function getCharColor(name: string): string {
-  return CHAR_COLORS[name] || "#ff3ca4";
+  return hashColorFromPalette(name);
 }
 
 export function getExternalLinkLabel(url: string, source?: string): string {
-  const low = (url || "").toLowerCase();
-  const src = (source || "").toLowerCase();
-  if (low.includes("lookinbratz.com") || src.includes("lookin")) {
-    return "Ver en Lookin' Bratz";
+  const cleanSource = (source || "").split("+")[0].trim();
+  if (cleanSource) {
+    return `Ver en ${cleanSource}`;
   }
-  if (low.includes("mh-merch.com") || src.includes("mh-merch")) {
-    return "Ver en MH-Merch";
-  }
-  if (low.includes("creations.mattel.com") || src.includes("creations")) {
-    return "Ver en Mattel Creations";
-  }
-  if (low.includes("shop.mattel.com") || src.includes("mattel")) {
-    return "Ver en Mattel Shop";
-  }
-  if (low.includes("bratz.com")) {
-    return "Ver en Bratz.com";
+  if (url) {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./i, "");
+      if (host) return `Ver en ${host}`;
+    } catch {
+      // Fall back to generic label
+    }
   }
   return "Ver ficha original";
 }
@@ -114,44 +93,92 @@ export function norm(str: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-export function isCollectorItem(item: DollItem): boolean {
+const DEFAULT_COLLECTOR_TERMS = [
+  "collector",
+  "limited",
+  "exclusive",
+  "signature",
+  "deluxe",
+  "special edition",
+  "skullector",
+];
+
+export function isCollectorItem(
+  item: DollItem,
+  collectionsByName?: Map<string, CollectionDefinition>,
+): boolean {
+  const colTerms =
+    (item.brand && collectionsByName?.get(item.brand)?.collectorTerms) || [];
+  const terms = colTerms.length
+    ? [...DEFAULT_COLLECTOR_TERMS, ...colTerms.map((t) => t.toLowerCase())]
+    : DEFAULT_COLLECTOR_TERMS;
+
   if (
     item.badges.some((b) => {
       const l = b.toLowerCase();
-      return l === "collector" || l === "skullector";
+      return terms.some((t) => l.includes(t));
     })
   ) {
     return true;
   }
   const gen = (item.generation || "").toLowerCase();
-  if (gen === "collector" || gen === "skullector") return true;
+  if (gen && terms.some((t) => gen.includes(t))) return true;
   return false;
 }
 
-export function isCollabItem(item: DollItem): boolean {
+const DEFAULT_COLLAB_KEYWORDS = [
+  "collab",
+  "colaboracion",
+  "colaboración",
+  "crossover",
+  "skullector",
+];
+
+export function isCollabItem(
+  item: DollItem,
+  collectionsByName?: Map<string, CollectionDefinition>,
+): boolean {
   const line = item.line.toLowerCase();
   const title = item.title.toLowerCase();
-  return (
-    line.includes("bratz x ") ||
-    title.includes("bratz x ") ||
-    line.includes(" x bratz") ||
-    title.includes(" x bratz") ||
-    line.includes("skullector") ||
-    title.includes("skullector") ||
-    title.includes("monster high x ") ||
-    line.includes("monster high x ")
-  );
+  if (/\s+x\s+/i.test(title) || /\s+x\s+/i.test(line)) {
+    return true;
+  }
+  if (
+    item.badges.some((b) =>
+      DEFAULT_COLLAB_KEYWORDS.some((kw) => b.toLowerCase().includes(kw)),
+    ) ||
+    item.tags.some((t) =>
+      DEFAULT_COLLAB_KEYWORDS.some((kw) => t.toLowerCase().includes(kw)),
+    )
+  ) {
+    return true;
+  }
+  if (
+    DEFAULT_COLLAB_KEYWORDS.some((kw) => title.includes(kw) || line.includes(kw))
+  ) {
+    return true;
+  }
+  const colTerms =
+    (item.brand && collectionsByName?.get(item.brand)?.collabTerms) || [];
+  for (const rawTerm of colTerms) {
+    const term = rawTerm.toLowerCase();
+    if (term && (title.includes(term) || line.includes(term))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function createDefaultGoals(
   coreCharacters: string[],
   brands?: string[],
+  _items?: DollItem[],
+  collections?: CollectionDefinition[],
 ): CollectionGoal[] {
-  const multiBrand = Boolean(brands && brands.length > 1);
   const goals: CollectionGoal[] = [
     {
       id: "goal-all",
-      name: "Colección completa",
+      name: "Archivo completo",
       type: "all",
       characters: [],
       lines: [],
@@ -159,41 +186,49 @@ export function createDefaultGoals(
     },
   ];
 
-  if (multiBrand) {
-    goals.push(
-      {
-        id: "goal-bratz-core4",
-        name: "Bratz Core 4 (Cloe, Jade, Sasha y Yasmin)",
-        type: "characters",
-        brand: "Bratz",
-        characters: ["Cloe", "Jade", "Sasha", "Yasmin"],
+  if (collections && collections.length > 1) {
+    for (const col of collections.slice(0, 4)) {
+      const chars = (col.coreCharacters || []).filter(Boolean);
+      if (chars.length > 0) {
+        goals.push({
+          id: `goal-col-${slugifyId(col.id || col.name)}`,
+          name: `${col.name} · Destacados`,
+          type: "characters",
+          brand: col.name,
+          characters: chars,
+          lines: [],
+          dollIds: [],
+        });
+      } else {
+        goals.push({
+          id: `goal-col-${slugifyId(col.id || col.name)}`,
+          name: `Colección ${col.name}`,
+          type: "all",
+          brand: col.name,
+          characters: [],
+          lines: [],
+          dollIds: [],
+        });
+      }
+    }
+  } else if (brands && brands.length > 1) {
+    for (const b of brands.slice(0, 4)) {
+      goals.push({
+        id: `goal-col-${slugifyId(b)}`,
+        name: `Colección ${b}`,
+        type: "all",
+        brand: b,
+        characters: [],
         lines: [],
         dollIds: [],
-      },
-      {
-        id: "goal-mh-core",
-        name: "Monster High Principales",
-        type: "characters",
-        brand: "Monster High",
-        characters: [
-          "Draculaura",
-          "Frankie Stein",
-          "Clawdeen Wolf",
-          "Lagoona Blue",
-          "Cleo de Nile",
-        ],
-        lines: [],
-        dollIds: [],
-      },
-    );
-  } else {
+      });
+    }
+  } else if (coreCharacters.length > 0) {
     goals.push({
-      id: "goal-core4",
-      name: "Core 4 (Cloe, Jade, Sasha y Yasmin)",
+      id: "goal-core",
+      name: "Personajes destacados",
       type: "characters",
-      characters: coreCharacters.length
-        ? [...coreCharacters]
-        : ["Cloe", "Jade", "Sasha", "Yasmin"],
+      characters: coreCharacters.slice(0, 6),
       lines: [],
       dollIds: [],
     });
@@ -202,7 +237,7 @@ export function createDefaultGoals(
   goals.push(
     {
       id: "goal-collector",
-      name: "Todas las Collector / Skullector",
+      name: "Ediciones Collector",
       type: "collector",
       characters: [],
       lines: [],
@@ -261,8 +296,14 @@ export function parseUserState(
   raw: unknown,
   coreCharacters: string[],
   brands?: string[],
+  collections?: CollectionDefinition[],
 ): UserCollectionState {
-  const defaults = createDefaultGoals(coreCharacters, brands);
+  const defaults = createDefaultGoals(
+    coreCharacters,
+    brands,
+    undefined,
+    collections,
+  );
   const base: UserCollectionState = {
     owned: {},
     wish: {},
@@ -272,6 +313,12 @@ export function parseUserState(
     activeGoalId: defaults[0].id,
     customCovers: {},
     customDolls: [],
+    displayStatus: {},
+    shopPrices: {},
+    shop: createDefaultShopState(),
+    wishlistMeta: {},
+    purchases: [],
+    monthlyBudget: null,
   };
   if (!raw || typeof raw !== "object") return base;
   const obj = raw as Record<string, unknown>;
@@ -328,7 +375,9 @@ export function parseUserState(
               ? d.line.trim()
               : "Mi Colección",
           type:
-            typeof d.type === "string" && d.type.trim() ? d.type.trim() : "Doll",
+            typeof d.type === "string" && d.type.trim()
+              ? d.type.trim()
+              : "Pieza Propia",
           createdAt:
             typeof d.createdAt === "string"
               ? d.createdAt
@@ -346,6 +395,12 @@ export function parseUserState(
     activeGoalId,
     customCovers: toStringMap(obj.customCovers),
     customDolls,
+    displayStatus: sanitizeDisplayStatusMap(obj.displayStatus),
+    shopPrices: sanitizeShopPricesMap(obj.shopPrices),
+    shop: sanitizeShopState(obj.shop),
+    wishlistMeta: sanitizeWishlistMetaMap(obj.wishlistMeta),
+    purchases: sanitizePurchasesList(obj.purchases),
+    monthlyBudget: sanitizeMonthlyBudget(obj.monthlyBudget),
   };
 }
 
@@ -353,16 +408,28 @@ export function loadUserState(
   coreCharacters: string[],
   storageKey = STORAGE_KEY,
   brands?: string[],
+  collections?: CollectionDefinition[],
 ): UserCollectionState {
   if (typeof window === "undefined") {
-    return parseUserState(null, coreCharacters, brands);
+    return parseUserState(null, coreCharacters, brands, collections);
   }
   try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return parseUserState(null, coreCharacters, brands);
-    return parseUserState(JSON.parse(raw), coreCharacters, brands);
+    let raw = window.localStorage.getItem(storageKey);
+    if (!raw && storageKey === STORAGE_KEY) {
+      for (const legacyKey of LEGACY_STORAGE_KEYS) {
+        raw = window.localStorage.getItem(legacyKey);
+        if (raw) break;
+      }
+    }
+    if (!raw) return parseUserState(null, coreCharacters, brands, collections);
+    return parseUserState(
+      JSON.parse(raw),
+      coreCharacters,
+      brands,
+      collections,
+    );
   } catch {
-    return parseUserState(null, coreCharacters, brands);
+    return parseUserState(null, coreCharacters, brands, collections);
   }
 }
 
@@ -378,10 +445,23 @@ export function saveUserState(
   }
 }
 
+// Legacy theme ID migration aliases preserved for existing Supabase profiles / localStorage
+const LEGACY_THEME_MAP: Record<string, ThemeAccent> = {
+  bratz: "crimson",
+  monster: "violet",
+  neon: "teal",
+};
+
 export function sanitizePreferences(raw: unknown): UserPreferences {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_PREFERENCES };
   const obj = raw as Record<string, unknown>;
-  const validAccents: ThemeAccent[] = ["bratz", "monster", "neon"];
+  const validAccents: ThemeAccent[] = [
+    "crimson",
+    "violet",
+    "teal",
+    "amber",
+    "slate",
+  ];
   const validViews: ViewMode[] = ["grid", "character", "line", "year"];
   const validSorts: SortMode[] = [
     "title-asc",
@@ -395,6 +475,9 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
   const validBgs: BackdropMode[] = ["white", "dark", "check"];
   const validSizes = [185, 235, 310];
 
+  const rawAccent = typeof obj.themeAccent === "string" ? obj.themeAccent : "";
+  const mappedAccent = LEGACY_THEME_MAP[rawAccent] || rawAccent;
+
   return {
     displayName:
       typeof obj.displayName === "string" ? obj.displayName.slice(0, 60) : "",
@@ -402,9 +485,9 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
       typeof obj.favoriteBrand === "string" && obj.favoriteBrand
         ? obj.favoriteBrand
         : "all",
-    themeAccent: validAccents.includes(obj.themeAccent as ThemeAccent)
-      ? (obj.themeAccent as ThemeAccent)
-      : "bratz",
+    themeAccent: validAccents.includes(mappedAccent as ThemeAccent)
+      ? (mappedAccent as ThemeAccent)
+      : "crimson",
     defaultView: validViews.includes(obj.defaultView as ViewMode)
       ? (obj.defaultView as ViewMode)
       : "grid",
@@ -417,6 +500,8 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
     defaultBackdrop: validBgs.includes(obj.defaultBackdrop as BackdropMode)
       ? (obj.defaultBackdrop as BackdropMode)
       : "white",
+    variantDisplayMode:
+      obj.variantDisplayMode === "separated" ? "separated" : "grouped",
   };
 }
 
@@ -446,13 +531,21 @@ export function hasLocalProgress(state: UserCollectionState): boolean {
     Object.keys(state.wish).length > 0 ||
     Object.keys(state.fav).length > 0 ||
     Object.keys(state.notes).length > 0 ||
-    state.customDolls.length > 0
+    state.customDolls.length > 0 ||
+    state.shop.enabled ||
+    state.shop.pointsBalance > 0 ||
+    Object.keys(state.displayStatus).length > 0 ||
+    Object.keys(state.shopPrices).length > 0 ||
+    Object.keys(state.wishlistMeta).length > 0 ||
+    state.purchases.length > 0 ||
+    state.monthlyBudget !== null
   );
 }
 
 export function getGoalDolls(
   goal: CollectionGoal,
   items: DollItem[],
+  collectionsByName?: Map<string, CollectionDefinition>,
 ): DollItem[] {
   const scoped = goal.brand
     ? items.filter((item) => item.brand === goal.brand)
@@ -469,9 +562,9 @@ export function getGoalDolls(
       return scoped.filter((item) => set.has(item.line));
     }
     case "collector":
-      return scoped.filter(isCollectorItem);
+      return scoped.filter((item) => isCollectorItem(item, collectionsByName));
     case "collabs":
-      return scoped.filter(isCollabItem);
+      return scoped.filter((item) => isCollabItem(item, collectionsByName));
     case "custom": {
       const set = new Set(goal.dollIds);
       return scoped.filter((item) => set.has(item.id));
@@ -502,8 +595,9 @@ export function computeGoalProgress(
   goal: CollectionGoal,
   items: DollItem[],
   owned: Record<string, boolean>,
+  collectionsByName?: Map<string, CollectionDefinition>,
 ): GoalProgress {
-  const dolls = getGoalDolls(goal, items);
+  const dolls = getGoalDolls(goal, items, collectionsByName);
   const targetIds = new Set(dolls.map((d) => d.id));
   const ownedCount = dolls.filter((d) => Boolean(owned[d.id])).length;
   const total = dolls.length;
@@ -530,7 +624,7 @@ export function computeGoalProgress(
       percent:
         counts.total > 0 ? Math.round((counts.owned / counts.total) * 100) : 0,
       color:
-        breakdownKind === "character" ? getCharColor(label) : "#ff4db8",
+        breakdownKind === "character" ? getCharColor(label) : "#e11d74",
     }))
     .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, "es"));
 

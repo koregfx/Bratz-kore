@@ -2,38 +2,39 @@
   "name": "dolls-archive-web",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@11.24.0",
   "scripts": {
     "dev": "next dev",
-    "build": "prisma contract emit && next build",
+    "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "prisma:emit": "prisma contract emit",
-    "prisma:plan": "prisma migration plan",
-    "prisma:migrate": "prisma db migrate",
-    "prisma:verify": "prisma db verify",
-    "sync-catalog": "cp ../catalogo_colecciones.json public/catalogo_colecciones.json"
+    "sync-catalog": "cp ../catalogo_colecciones.json public/catalogo_colecciones.json",
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:status": "supabase status",
+    "supabase:reset": "supabase db reset",
+    "supabase:push": "supabase db push",
+    "supabase:types": "supabase gen types typescript > src/lib/supabase/database.types.ts",
+    "supabase:env": "node scripts/sync-local-supabase-env.mjs",
+    "supabase:verify": "node scripts/verify-supabase-flow.mjs",
+    "test:unit": "node --test scripts/test-shop-logic.mjs scripts/test-wishlist-purchases.mjs"
   },
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=20.0.0"
   },
   "dependencies": {
-    "@prisma/orm-extension-supabase": "^8.0.0-rc.25",
-    "@prisma/orm-postgres": "^8.0.0-rc.25",
-    "@supabase/ssr": "^0.5.2",
+    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.49.1",
-    "dotenv": "^18.0.10",
     "lucide-react": "^0.469.0",
     "next": "^15.2.0",
-    "pg": "^8.23.1",
-    "prisma": "^8.0.0-rc.36",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "supabase": "^3.6.0",
     "typescript": "^5.9.3"
   }
 }

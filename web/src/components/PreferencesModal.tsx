@@ -16,6 +16,7 @@ import type {
   SortMode,
   ThemeAccent,
   UserPreferences,
+  VariantDisplayMode,
   ViewMode,
 } from "@/types";
 
@@ -33,9 +34,11 @@ interface PreferencesModalProps {
 }
 
 const THEMES: { id: ThemeAccent; label: string; swatch: string }[] = [
-  { id: "bratz", label: "Bratz Crimson", swatch: "#b81d5b" },
-  { id: "monster", label: "Monster Violet", swatch: "#6e27a8" },
-  { id: "neon", label: "Archival Teal", swatch: "#0f6f8a" },
+  { id: "crimson", label: "Carmesí Editorial", swatch: "#b81d5b" },
+  { id: "violet", label: "Violeta Archivo", swatch: "#6e27a8" },
+  { id: "teal", label: "Turquesa Archivo", swatch: "#0f6f8a" },
+  { id: "amber", label: "Ámbar Vintage", swatch: "#b45309" },
+  { id: "slate", label: "Grafito", swatch: "#334155" },
 ];
 
 export const PreferencesModal: React.FC<PreferencesModalProps> = ({
@@ -84,7 +87,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               <h2>Perfil y Preferencias</h2>
               <p>
                 {user
-                  ? `Conectado como ${user.email} · Guardado en PostgreSQL`
+                  ? `Conectado como ${user.email} · Guardado en Supabase`
                   : "Modo local (inicia sesión para sincronizar entre dispositivos)"}
               </p>
             </div>
@@ -116,7 +119,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               onChange={(e) =>
                 setDraft((p) => ({ ...p, displayName: e.target.value }))
               }
-              placeholder="Ej. Colección de Kore"
+              placeholder="Ej. Mi Archivo"
             />
           </div>
 
@@ -146,7 +149,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
           <div className="prefs-two-cols">
             <div className="auth-field">
-              <label htmlFor="prefBrand">Franquicia al abrir</label>
+              <label htmlFor="prefBrand">Colección al abrir</label>
               <select
                 id="prefBrand"
                 className="ctrl"
@@ -227,25 +230,52 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             </div>
           </div>
 
-          <div className="auth-field">
-            <label>Tamaño de tarjetas por defecto</label>
-            <div className="segmented" style={{ width: "fit-content" }}>
-              {[
-                [185, "Pequeño (S)"],
-                [235, "Medio (M)"],
-                [310, "Grande (L)"],
-              ].map(([size, label]) => (
-                <button
-                  key={String(size)}
-                  type="button"
-                  className={draft.cardSize === size ? "active" : ""}
-                  onClick={() =>
-                    setDraft((p) => ({ ...p, cardSize: Number(size) }))
-                  }
-                >
-                  {label}
-                </button>
-              ))}
+          <div className="prefs-two-cols">
+            <div className="auth-field">
+              <label>Tamaño de tarjetas por defecto</label>
+              <div className="segmented" style={{ width: "fit-content" }}>
+                {[
+                  [185, "Pequeño (S)"],
+                  [235, "Medio (M)"],
+                  [310, "Grande (L)"],
+                ].map(([size, label]) => (
+                  <button
+                    key={String(size)}
+                    type="button"
+                    className={draft.cardSize === size ? "active" : ""}
+                    onClick={() =>
+                      setDraft((p) => ({ ...p, cardSize: Number(size) }))
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="auth-field">
+              <label>Variantes en la galería</label>
+              <div className="segmented" style={{ width: "fit-content" }}>
+                {(
+                  [
+                    ["grouped", "Agrupadas en la ficha"],
+                    ["separated", "Separadas como tarjetas"],
+                  ] as [VariantDisplayMode, string][]
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={
+                      draft.variantDisplayMode === mode ? "active" : ""
+                    }
+                    onClick={() =>
+                      setDraft((p) => ({ ...p, variantDisplayMode: mode }))
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -256,7 +286,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    title="Sube tu estado actual a PostgreSQL"
+                    title="Sube tu estado actual a Supabase"
                     onClick={() => void onSyncLocalToCloud()}
                   >
                     <CloudUpload size={14} /> Forzar subida a la nube

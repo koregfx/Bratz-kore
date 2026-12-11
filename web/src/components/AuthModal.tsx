@@ -120,7 +120,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <h2>{mode === "login" ? "Iniciar sesión" : "Crear cuenta gratis"}</h2>
               <p>
                 Guarda tu colección, objetivos, notas, fotos y preferencias en
-                PostgreSQL (Supabase)
+                la nube con Supabase
               </p>
             </div>
           </div>
@@ -139,11 +139,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="setup-callout">
               <strong>Supabase aún no configurado en este entorno</strong>
               <p>
-                Copia <code>web/.env.example</code> a <code>web/.env.local</code>,
-                pega tu <code>NEXT_PUBLIC_SUPABASE_URL</code> y{" "}
-                <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> y ejecuta{" "}
-                <code>web/supabase/schema.sql</code> en el SQL Editor de
-                Supabase. Mientras tanto puedes usar la app en modo local.
+                Para entorno local ejecuta <code>npm run supabase:start</code> y{" "}
+                <code>npm run supabase:env</code> dentro de <code>web/</code>, o
+                copia <code>web/.env.example</code> a <code>web/.env.local</code>{" "}
+                con tu proyecto en la nube y aplica{" "}
+                <code>web/supabase/schema.sql</code>. Mientras tanto puedes
+                usar la app en modo local.
               </p>
             </div>
           )}
@@ -186,7 +187,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type="text"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Ej. Kore, QueenBratz..."
+                    placeholder="Ej. Kore, MiColeccion..."
                     autoComplete="nickname"
                   />
                 </div>

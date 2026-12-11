@@ -5,13 +5,17 @@ import {
   SUPABASE_ANON_KEY,
   SUPABASE_URL,
 } from "./config";
+import type { Database } from "./database.types";
 
-let cachedClient: SupabaseClient | null = null;
+let cachedClient: SupabaseClient<Database> | null = null;
 
-export function getSupabaseBrowserClient(): SupabaseClient | null {
+export function getSupabaseBrowserClient(): SupabaseClient<Database> | null {
   if (!isSupabaseConfigured()) return null;
   if (!cachedClient) {
-    cachedClient = createBrowserClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    cachedClient = createBrowserClient<Database>(
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY,
+    );
   }
   return cachedClient;
 }

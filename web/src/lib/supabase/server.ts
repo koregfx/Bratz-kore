@@ -6,12 +6,13 @@ import {
   SUPABASE_ANON_KEY,
   SUPABASE_URL,
 } from "./config";
+import type { Database } from "./database.types";
 
-export async function getSupabaseServerClient(): Promise<SupabaseClient | null> {
+export async function getSupabaseServerClient(): Promise<SupabaseClient<Database> | null> {
   if (!isSupabaseConfigured()) return null;
 
   const cookieStore = await cookies();
-  return createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  return createServerClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {
       getAll() {
         return cookieStore.getAll();

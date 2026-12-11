@@ -1,9 +1,14 @@
 "use server";
 
 import { checkIsAdminForUser } from "@/lib/auth/admin";
+import type { Json } from "@/lib/supabase/database.types";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { getPrismaDb, isPrismaDbConfigured } from "@/prisma/db";
-import type { CatalogOverrideRecord, CustomVariantInput } from "@/types";
+import type {
+  CatalogOverrideRecord,
+  CustomVariantInput,
+  MergeMode,
+  VariantDisplayBehavior,
+} from "@/types";
 
 export type AdminActionResult<T = void> =
   | { ok: true; data: T }
@@ -13,19 +18,38 @@ export type AdminActionResult<T = void> =
       message?: string;
     };
 
-function parseExtraImages(
+function isSafeHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeImageEntries(
   val: unknown,
 ): { src: string; thumb?: string; name: string; provider?: string }[] {
   if (!Array.isArray(val)) return [];
   return val
     .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
-    .map((x) => ({
-      src: typeof x.src === "string" ? x.src : "",
-      thumb: typeof x.thumb === "string" ? x.thumb : undefined,
-      name: typeof x.name === "string" ? x.name : "extra.jpg",
-      provider: typeof x.provider === "string" ? x.provider : undefined,
-    }))
-    .filter((x) => Boolean(x.src));
+    .map((x) => {
+      const src = typeof x.src === "string" ? x.src.trim() : "";
+      const rawThumb = typeof x.thumb === "string" ? x.thumb.trim() : "";
+      return {
+        src,
+        thumb: rawThumb && isSafeHttpUrl(rawThumb) ? rawThumb : undefined,
+        name:
+          typeof x.name === "string" && x.name.trim()
+            ? x.name.trim()
+            : "extra.jpg",
+        provider:
+          typeof x.provider === "string" && x.provider.trim()
+            ? x.provider.trim()
+            : undefined,
+      };
+    })
+    .filter((x) => Boolean(x.src) && isSafeHttpUrl(x.src));
 }
 
 function parseStringList(val: unknown): string[] {
@@ -33,22 +57,57 @@ function parseStringList(val: unknown): string[] {
   return val.filter((x): x is string => typeof x === "string");
 }
 
-function parseCustomVariants(val: unknown): CustomVariantInput[] {
+function parseDisplayBehavior(
+  val: unknown,
+): VariantDisplayBehavior | undefined {
+  if (val === "auto" || val === "grouped" || val === "separated") {
+    return val;
+  }
+  return undefined;
+}
+
+function parseMergeMode(val: unknown): MergeMode | null {
+  if (
+    val === "images" ||
+    val === "variant" ||
+    val === "variant-grouped" ||
+    val === "variant-separate"
+  ) {
+    return val;
+  }
+  return null;
+}
+
+function sanitizeCustomVariants(val: unknown): CustomVariantInput[] {
   if (!Array.isArray(val)) return [];
   return val
     .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
     .map((x) => ({
-      id: typeof x.id === "string" ? x.id : `var-${Date.now()}`,
-      label: typeof x.label === "string" ? x.label : "Variante",
-      year: typeof x.year === "number" ? x.year : null,
-      provider: typeof x.provider === "string" ? x.provider : undefined,
-      notes: typeof x.notes === "string" ? x.notes : undefined,
-      images: parseExtraImages(x.images),
+      id:
+        typeof x.id === "string" && x.id.trim()
+          ? x.id.trim()
+          : `var-${Date.now()}`,
+      label:
+        typeof x.label === "string" && x.label.trim()
+          ? x.label.trim()
+          : "Variante",
+      year:
+        typeof x.year === "number" && Number.isFinite(x.year) ? x.year : null,
+      provider:
+        typeof x.provider === "string" && x.provider.trim()
+          ? x.provider.trim()
+          : undefined,
+      notes:
+        typeof x.notes === "string" && x.notes.trim()
+          ? x.notes.trim()
+          : undefined,
+      displayBehavior: parseDisplayBehavior(x.displayBehavior),
+      images: sanitizeImageEntries(x.images),
     }));
 }
 
 function mapOverrideRow(row: {
-  dollId: string;
+  doll_id: string;
   title: string | null;
   brand: string | null;
   character: string | null;
@@ -59,44 +118,48 @@ function mapOverrideRow(row: {
   source: string | null;
   badges: unknown;
   hidden: boolean;
-  mergedIntoId: string | null;
-  mergeMode: string | null;
-  variantLabel: string | null;
-  coverOverride: string | null;
-  extraImages: unknown;
-  hiddenImageSrcs: unknown;
-  customVariants: unknown;
-  adminNotes: string;
-  updatedAt: Date | string;
+  merged_into_id: string | null;
+  merge_mode: string | null;
+  variant_label: string | null;
+  cover_override: string | null;
+  extra_images: unknown;
+  hidden_image_srcs: unknown;
+  custom_variants: unknown;
+  admin_notes: string;
+  updated_at: string;
 }): CatalogOverrideRecord {
   return {
-    dollId: row.dollId,
-    title: row.title,
-    brand: row.brand,
-    character: row.character,
-    line: row.line,
-    type: row.type,
-    year: row.year,
-    generation: row.generation,
-    source: row.source,
+    dollId: String(row.doll_id),
+    title: row.title ?? null,
+    brand: row.brand ?? null,
+    character: row.character ?? null,
+    line: row.line ?? null,
+    type: row.type ?? null,
+    year: typeof row.year === "number" ? row.year : null,
+    generation: row.generation ?? null,
+    source: row.source ?? null,
     badges: Array.isArray(row.badges) ? parseStringList(row.badges) : null,
     hidden: Boolean(row.hidden),
-    mergedIntoId: row.mergedIntoId,
-    mergeMode:
-      row.mergeMode === "variant" || row.mergeMode === "images"
-        ? row.mergeMode
-        : null,
-    variantLabel: row.variantLabel,
-    coverOverride: row.coverOverride,
-    extraImages: parseExtraImages(row.extraImages),
-    hiddenImageSrcs: parseStringList(row.hiddenImageSrcs),
-    customVariants: parseCustomVariants(row.customVariants),
-    adminNotes: row.adminNotes || "",
-    updatedAt:
-      row.updatedAt instanceof Date
-        ? row.updatedAt.toISOString()
-        : String(row.updatedAt || ""),
+    mergedIntoId: row.merged_into_id ?? null,
+    mergeMode: parseMergeMode(row.merge_mode),
+    variantLabel: row.variant_label ?? null,
+    coverOverride: row.cover_override ?? null,
+    extraImages: sanitizeImageEntries(row.extra_images),
+    hiddenImageSrcs: parseStringList(row.hidden_image_srcs),
+    customVariants: sanitizeCustomVariants(row.custom_variants),
+    adminNotes: String(row.admin_notes || ""),
+    updatedAt: String(row.updated_at || ""),
   };
+}
+
+function formatAdminDbError(error: { code?: string; message: string }): string {
+  const isRls =
+    error.code === "42501" ||
+    error.message.toLowerCase().includes("row-level security");
+  if (isRls) {
+    return "Permiso denegado por RLS en catalog_overrides. Configura SUPABASE_SERVICE_ROLE_KEY (o SUPABASE_SECRET_KEY) junto con ADMIN_EMAILS, o marca is_admin = true en la tabla profiles desde Supabase Studio.";
+  }
+  return error.message;
 }
 
 export async function checkMyAdminStatusAction(): Promise<{ isAdmin: boolean }> {
@@ -111,20 +174,6 @@ export async function checkMyAdminStatusAction(): Promise<{ isAdmin: boolean }> 
 export async function loadCatalogOverridesAction(): Promise<
   Record<string, CatalogOverrideRecord>
 > {
-  if (isPrismaDbConfigured()) {
-    try {
-      const db = await getPrismaDb();
-      const rows = await db.asAnon().orm.public.CatalogOverride.all();
-      const out: Record<string, CatalogOverrideRecord> = {};
-      for (const row of rows) {
-        out[row.dollId] = mapOverrideRow(row);
-      }
-      return out;
-    } catch {
-      // Fallback to Supabase client if Prisma pool not ready
-    }
-  }
-
   const supabase = await getSupabaseServerClient();
   if (!supabase) return {};
 
@@ -135,28 +184,7 @@ export async function loadCatalogOverridesAction(): Promise<
 
   const out: Record<string, CatalogOverrideRecord> = {};
   for (const r of data) {
-    out[String(r.doll_id)] = mapOverrideRow({
-      dollId: String(r.doll_id),
-      title: r.title ?? null,
-      brand: r.brand ?? null,
-      character: r.character ?? null,
-      line: r.line ?? null,
-      type: r.type ?? null,
-      year: typeof r.year === "number" ? r.year : null,
-      generation: r.generation ?? null,
-      source: r.source ?? null,
-      badges: r.badges ?? null,
-      hidden: Boolean(r.hidden),
-      mergedIntoId: r.merged_into_id ?? null,
-      mergeMode: r.merge_mode ?? null,
-      variantLabel: r.variant_label ?? null,
-      coverOverride: r.cover_override ?? null,
-      extraImages: r.extra_images ?? [],
-      hiddenImageSrcs: r.hidden_image_srcs ?? [],
-      customVariants: r.custom_variants ?? [],
-      adminNotes: String(r.admin_notes || ""),
-      updatedAt: String(r.updated_at || ""),
-    });
+    out[String(r.doll_id)] = mapOverrideRow(r);
   }
   return out;
 }
@@ -167,33 +195,15 @@ async function getAdminExecutionContext() {
     return { status: "unconfigured" as const };
   }
 
-  const [{ data: userData }, { data: sessionData }] = await Promise.all([
-    supabase.auth.getUser(),
-    supabase.auth.getSession(),
-  ]);
-
+  const { data: userData } = await supabase.auth.getUser();
   const user = userData.user;
   if (!user) return { status: "unauthenticated" as const };
 
   const isAdmin = await checkIsAdminForUser(user.id, user.email);
   if (!isAdmin) return { status: "forbidden" as const };
 
-  if (isPrismaDbConfigured()) {
-    const db = await getPrismaDb();
-    const jwt = sessionData.session?.access_token;
-    const roleDb = jwt ? await db.asUser(jwt) : db.asServiceRole();
-    return {
-      status: "ok" as const,
-      mode: "prisma" as const,
-      userId: user.id,
-      roleDb,
-      supabase,
-    };
-  }
-
   return {
     status: "ok" as const,
-    mode: "supabase" as const,
     userId: user.id,
     supabase,
   };
@@ -207,6 +217,9 @@ export async function saveCatalogOverrideAction(
     if (ctx.status !== "ok") {
       return { ok: false, reason: ctx.status };
     }
+
+    const rawCover = record.coverOverride?.trim() || null;
+    const safeCover = rawCover && isSafeHttpUrl(rawCover) ? rawCover : null;
 
     const clean: CatalogOverrideRecord = {
       dollId: record.dollId,
@@ -224,84 +237,19 @@ export async function saveCatalogOverrideAction(
       badges: Array.isArray(record.badges) ? record.badges : null,
       hidden: Boolean(record.hidden),
       mergedIntoId: record.mergedIntoId?.trim() || null,
-      mergeMode: record.mergeMode || null,
+      mergeMode: parseMergeMode(record.mergeMode),
       variantLabel: record.variantLabel?.trim() || null,
-      coverOverride: record.coverOverride?.trim() || null,
-      extraImages: record.extraImages || [],
-      hiddenImageSrcs: record.hiddenImageSrcs || [],
-      customVariants: record.customVariants || [],
+      coverOverride: safeCover,
+      extraImages: sanitizeImageEntries(record.extraImages),
+      hiddenImageSrcs: parseStringList(record.hiddenImageSrcs),
+      customVariants: sanitizeCustomVariants(record.customVariants),
       adminNotes: (record.adminNotes || "").trim(),
       updatedAt: new Date().toISOString(),
     };
 
-    if (ctx.mode === "prisma") {
-      const extraImagesJson = clean.extraImages.map((img) => ({
-        src: img.src,
-        thumb: img.thumb ?? null,
-        name: img.name,
-        provider: img.provider ?? null,
-      }));
-      const customVariantsJson = clean.customVariants.map((v) => ({
-        id: v.id,
-        label: v.label,
-        year: v.year ?? null,
-        provider: v.provider ?? null,
-        notes: v.notes ?? null,
-        images: v.images.map((img) => ({
-          src: img.src,
-          thumb: img.thumb ?? null,
-          name: img.name,
-          provider: img.provider ?? null,
-        })),
-      }));
-
-      await ctx.roleDb.orm.public.CatalogOverride.upsert({
-        create: {
-          dollId: clean.dollId,
-          title: clean.title,
-          brand: clean.brand,
-          character: clean.character,
-          line: clean.line,
-          type: clean.type,
-          year: clean.year,
-          generation: clean.generation,
-          source: clean.source,
-          badges: clean.badges,
-          hidden: Boolean(clean.hidden),
-          mergedIntoId: clean.mergedIntoId,
-          mergeMode: clean.mergeMode,
-          variantLabel: clean.variantLabel,
-          coverOverride: clean.coverOverride,
-          extraImages: extraImagesJson,
-          hiddenImageSrcs: clean.hiddenImageSrcs,
-          customVariants: customVariantsJson,
-          adminNotes: clean.adminNotes || "",
-          updatedBy: ctx.userId,
-        },
-        update: {
-          title: clean.title,
-          brand: clean.brand,
-          character: clean.character,
-          line: clean.line,
-          type: clean.type,
-          year: clean.year,
-          generation: clean.generation,
-          source: clean.source,
-          badges: clean.badges,
-          hidden: Boolean(clean.hidden),
-          mergedIntoId: clean.mergedIntoId,
-          mergeMode: clean.mergeMode,
-          variantLabel: clean.variantLabel,
-          coverOverride: clean.coverOverride,
-          extraImages: extraImagesJson,
-          hiddenImageSrcs: clean.hiddenImageSrcs,
-          customVariants: customVariantsJson,
-          adminNotes: clean.adminNotes || "",
-          updatedBy: ctx.userId,
-        },
-      });
-    } else {
-      const { error } = await ctx.supabase.from("catalog_overrides").upsert(
+    const { data, error } = await ctx.supabase
+      .from("catalog_overrides")
+      .upsert(
         {
           doll_id: clean.dollId,
           title: clean.title,
@@ -312,27 +260,32 @@ export async function saveCatalogOverrideAction(
           year: clean.year,
           generation: clean.generation,
           source: clean.source,
-          badges: clean.badges,
+          badges: clean.badges as Json,
           hidden: Boolean(clean.hidden),
           merged_into_id: clean.mergedIntoId,
           merge_mode: clean.mergeMode,
           variant_label: clean.variantLabel,
           cover_override: clean.coverOverride,
-          extra_images: clean.extraImages,
-          hidden_image_srcs: clean.hiddenImageSrcs,
-          custom_variants: clean.customVariants,
+          extra_images: clean.extraImages as unknown as NonNullable<Json>,
+          hidden_image_srcs: clean.hiddenImageSrcs as unknown as NonNullable<Json>,
+          custom_variants: clean.customVariants as unknown as NonNullable<Json>,
           admin_notes: clean.adminNotes || "",
           updated_by: ctx.userId,
-          updated_at: clean.updatedAt,
         },
         { onConflict: "doll_id" },
-      );
-      if (error) {
-        return { ok: false, reason: "error", message: error.message };
-      }
+      )
+      .select("*")
+      .single();
+
+    if (error) {
+      return {
+        ok: false,
+        reason: "error",
+        message: formatAdminDbError(error),
+      };
     }
 
-    return { ok: true, data: clean };
+    return { ok: true, data: data ? mapOverrideRow(data) : clean };
   } catch (err) {
     return { ok: false, reason: "error", message: String(err) };
   }
@@ -347,16 +300,16 @@ export async function deleteCatalogOverrideAction(
       return { ok: false, reason: ctx.status };
     }
 
-    if (ctx.mode === "prisma") {
-      await ctx.roleDb.orm.public.CatalogOverride.where({ dollId }).delete();
-    } else {
-      const { error } = await ctx.supabase
-        .from("catalog_overrides")
-        .delete()
-        .eq("doll_id", dollId);
-      if (error) {
-        return { ok: false, reason: "error", message: error.message };
-      }
+    const { error } = await ctx.supabase
+      .from("catalog_overrides")
+      .delete()
+      .eq("doll_id", dollId);
+    if (error) {
+      return {
+        ok: false,
+        reason: "error",
+        message: formatAdminDbError(error),
+      };
     }
 
     return { ok: true, data: undefined };
@@ -369,7 +322,7 @@ export async function mergeDollsAction(payload: {
   targetDollId: string;
   entries: {
     childDollId: string;
-    mode: "images" | "variant";
+    mode: MergeMode;
     variantLabel?: string;
   }[];
 }): Promise<AdminActionResult<CatalogOverrideRecord[]>> {
@@ -379,73 +332,85 @@ export async function mergeDollsAction(payload: {
       return { ok: false, reason: ctx.status };
     }
 
-    const updatedRecords: CatalogOverrideRecord[] = [];
-    const now = new Date().toISOString();
-
-    if (ctx.mode === "prisma") {
-      await ctx.roleDb.transaction(async (tx) => {
-        const { CatalogOverride } = tx.orm.public;
-        for (const entry of payload.entries) {
-          if (entry.childDollId === payload.targetDollId) continue;
-          const existing = await CatalogOverride.where({
-            dollId: entry.childDollId,
-          }).first();
-          const row = await CatalogOverride.upsert({
-            create: {
-              dollId: entry.childDollId,
-              mergedIntoId: payload.targetDollId,
-              mergeMode: entry.mode,
-              variantLabel: entry.variantLabel?.trim() || null,
-              extraImages: [],
-              hiddenImageSrcs: [],
-              customVariants: [],
-              adminNotes: "",
-              updatedBy: ctx.userId,
-            },
-            update: {
-              mergedIntoId: payload.targetDollId,
-              mergeMode: entry.mode,
-              variantLabel:
-                entry.variantLabel?.trim() || existing?.variantLabel || null,
-              updatedBy: ctx.userId,
-            },
-          });
-          updatedRecords.push(mapOverrideRow(row));
-        }
-      });
-    } else {
-      for (const entry of payload.entries) {
-        if (entry.childDollId === payload.targetDollId) continue;
-        const rec: CatalogOverrideRecord = {
-          dollId: entry.childDollId,
-          mergedIntoId: payload.targetDollId,
-          mergeMode: entry.mode,
-          variantLabel: entry.variantLabel?.trim() || null,
-          extraImages: [],
-          hiddenImageSrcs: [],
-          customVariants: [],
-          adminNotes: "",
-          updatedAt: now,
-        };
-        const { error } = await ctx.supabase.from("catalog_overrides").upsert(
-          {
-            doll_id: rec.dollId,
-            merged_into_id: rec.mergedIntoId,
-            merge_mode: rec.mergeMode,
-            variant_label: rec.variantLabel,
-            updated_by: ctx.userId,
-            updated_at: now,
-          },
-          { onConflict: "doll_id" },
-        );
-        if (error) {
-          return { ok: false, reason: "error", message: error.message };
-        }
-        updatedRecords.push(rec);
+    const dedupEntries = new Map<
+      string,
+      { childDollId: string; mode: MergeMode; variantLabel?: string }
+    >();
+    for (const entry of payload.entries) {
+      if (!entry.childDollId || entry.childDollId === payload.targetDollId) {
+        continue;
       }
+      dedupEntries.set(entry.childDollId, entry);
     }
 
-    return { ok: true, data: updatedRecords };
+    const childIds = [...dedupEntries.keys()];
+    if (childIds.length === 0) {
+      return { ok: true, data: [] };
+    }
+
+    const { data: existingRows, error: fetchErr } = await ctx.supabase
+      .from("catalog_overrides")
+      .select("*")
+      .in("doll_id", childIds);
+
+    if (fetchErr) {
+      return {
+        ok: false,
+        reason: "error",
+        message: formatAdminDbError(fetchErr),
+      };
+    }
+
+    const existingById = new Map(
+      (existingRows || []).map((row) => [row.doll_id, row]),
+    );
+
+    const upsertPayloads = [...dedupEntries.values()].map((entry) => {
+      const existing = existingById.get(entry.childDollId);
+      const nextLabel =
+        entry.variantLabel?.trim() || existing?.variant_label || null;
+
+      return {
+        doll_id: entry.childDollId,
+        title: existing?.title ?? null,
+        brand: existing?.brand ?? null,
+        character: existing?.character ?? null,
+        line: existing?.line ?? null,
+        type: existing?.type ?? null,
+        year: existing?.year ?? null,
+        generation: existing?.generation ?? null,
+        source: existing?.source ?? null,
+        badges: existing?.badges ?? null,
+        hidden: existing?.hidden ?? false,
+        merged_into_id: payload.targetDollId,
+        merge_mode: parseMergeMode(entry.mode) || "images",
+        variant_label: nextLabel,
+        cover_override: existing?.cover_override ?? null,
+        extra_images: (existing?.extra_images ?? []) as NonNullable<Json>,
+        hidden_image_srcs: (existing?.hidden_image_srcs ?? []) as NonNullable<Json>,
+        custom_variants: (existing?.custom_variants ?? []) as NonNullable<Json>,
+        admin_notes: existing?.admin_notes ?? "",
+        updated_by: ctx.userId,
+      };
+    });
+
+    const { data: savedRows, error: upsertErr } = await ctx.supabase
+      .from("catalog_overrides")
+      .upsert(upsertPayloads, { onConflict: "doll_id" })
+      .select("*");
+
+    if (upsertErr) {
+      return {
+        ok: false,
+        reason: "error",
+        message: formatAdminDbError(upsertErr),
+      };
+    }
+
+    return {
+      ok: true,
+      data: (savedRows || []).map(mapOverrideRow),
+    };
   } catch (err) {
     return { ok: false, reason: "error", message: String(err) };
   }

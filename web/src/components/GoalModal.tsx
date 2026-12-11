@@ -14,7 +14,12 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { CollectionGoal, DollItem, GoalType } from "../types";
+import type {
+  CollectionDefinition,
+  CollectionGoal,
+  DollItem,
+  GoalType,
+} from "../types";
 import {
   computeGoalProgress,
   getCharColor,
@@ -33,6 +38,7 @@ interface GoalModalProps {
   allLines: string[];
   coreCharacters: string[];
   brands?: string[];
+  collectionsByName?: Map<string, CollectionDefinition>;
   onClose: () => void;
   onSelectGoal: (goalId: string) => void;
   onUpdateGoal: (goal: CollectionGoal) => void;
@@ -51,7 +57,7 @@ const GOAL_TYPES: { value: GoalType; label: string; desc: string }[] = [
   {
     value: "characters",
     label: "Por personajes",
-    desc: "Elige uno o varios personajes (ej. Cloe, Core 4)",
+    desc: "Elige uno o varios personajes o categorías",
   },
   {
     value: "lines",
@@ -65,8 +71,8 @@ const GOAL_TYPES: { value: GoalType; label: string; desc: string }[] = [
   },
   {
     value: "collabs",
-    label: "Colaboraciones / Skullector",
-    desc: "Bratz x ..., Monster High Skullector y ediciones cruzadas",
+    label: "Colaboraciones y crossovers",
+    desc: "Ediciones cruzadas y colaboraciones (Marca x ...)",
   },
   {
     value: "custom",
@@ -86,6 +92,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
   allLines,
   coreCharacters,
   brands,
+  collectionsByName,
   onClose,
   onSelectGoal,
   onUpdateGoal,
@@ -101,45 +108,73 @@ export const GoalModal: React.FC<GoalModalProps> = ({
     goals.find((g) => g.id === activeGoalId) || goals[0];
 
   const activeProgress = useMemo(
-    () => computeGoalProgress(activeGoal, items, owned),
-    [activeGoal, items, owned],
+    () => computeGoalProgress(activeGoal, items, owned, collectionsByName),
+    [activeGoal, items, owned, collectionsByName],
   );
+
+  const scopedItems = useMemo(() => {
+    if (!activeGoal?.brand) return items;
+    return items.filter((item) => item.brand === activeGoal.brand);
+  }, [items, activeGoal?.brand]);
 
   const charStats = useMemo(() => {
     const map = new Map<string, { total: number; owned: number }>();
-    for (const item of items) {
+    for (const item of scopedItems) {
       const cur = map.get(item.character) || { total: 0, owned: 0 };
       cur.total += 1;
       if (owned[item.id]) cur.owned += 1;
       map.set(item.character, cur);
     }
     return map;
-  }, [items, owned]);
+  }, [scopedItems, owned]);
 
   const lineStats = useMemo(() => {
     const map = new Map<string, { total: number; owned: number }>();
-    for (const item of items) {
+    for (const item of scopedItems) {
       const cur = map.get(item.line) || { total: 0, owned: 0 };
       cur.total += 1;
       if (owned[item.id]) cur.owned += 1;
       map.set(item.line, cur);
     }
     return map;
-  }, [items, owned]);
+  }, [scopedItems, owned]);
+
+  const scopedCharacters = useMemo(() => {
+    if (!activeGoal?.brand) return allCharacters;
+    const activeSet = new Set(activeGoal.characters);
+    return allCharacters.filter(
+      (c) => charStats.has(c) || activeSet.has(c),
+    );
+  }, [activeGoal?.brand, activeGoal?.characters, allCharacters, charStats]);
+
+  const scopedLines = useMemo(() => {
+    if (!activeGoal?.brand) return allLines;
+    const activeSet = new Set(activeGoal.lines);
+    return allLines.filter((l) => lineStats.has(l) || activeSet.has(l));
+  }, [activeGoal?.brand, activeGoal?.lines, allLines, lineStats]);
+
+  const activeBrandCoreChars = useMemo(() => {
+    if (activeGoal?.brand) {
+      const colCore = collectionsByName?.get(activeGoal.brand)?.coreCharacters;
+      if (colCore && colCore.length > 0) return colCore;
+      return scopedCharacters.slice(0, 6);
+    }
+    return coreCharacters;
+  }, [activeGoal?.brand, collectionsByName, scopedCharacters, coreCharacters]);
 
   const filteredLines = useMemo(() => {
     const q = norm(lineSearch.trim());
-    if (!q) return allLines;
-    return allLines.filter((l) => norm(l).includes(q));
-  }, [allLines, lineSearch]);
+    if (!q) return scopedLines;
+    return scopedLines.filter((l) => norm(l).includes(q));
+  }, [scopedLines, lineSearch]);
 
   const filteredDolls = useMemo(() => {
     const q = norm(dollSearch.trim());
-    if (!q) return items;
-    return items.filter((d) =>
-      norm(`${d.title} ${d.character} ${d.line}`).includes(q),
+    if (!q) return scopedItems;
+    return scopedItems.filter((d) =>
+      norm(`${d.title} ${d.brand || ""} ${d.character} ${d.line}`).includes(q),
     );
-  }, [items, dollSearch]);
+  }, [scopedItems, dollSearch]);
 
   if (!open || !activeGoal) return null;
 
@@ -313,10 +348,10 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                   type="button"
                   className="mini-btn"
                   onClick={() =>
-                    createPresetGoal("Colaboraciones y Skullector", "collabs")
+                    createPresetGoal("Colaboraciones y crossovers", "collabs")
                   }
                 >
-                  + Colaboraciones / Skullector
+                  + Colaboraciones y crossovers
                 </button>
                 <button
                   type="button"
@@ -352,7 +387,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                     onChange={(e) =>
                       onUpdateGoal({ ...activeGoal, name: e.target.value })
                     }
-                    placeholder="Ej. Completar todas las Cloe"
+                    placeholder="Ej. Completar mi personaje favorito"
                   />
                 </div>
                 <div className="goal-big-percent">
@@ -427,7 +462,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                       onUpdateGoal({ ...activeGoal, brand: undefined })
                     }
                   >
-                    Todas las franquicias
+                    Todas las colecciones
                   </button>
                   {brands.map((b) => (
                     <button
@@ -477,11 +512,11 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                       onClick={() =>
                         onUpdateGoal({
                           ...activeGoal,
-                          characters: [...coreCharacters],
+                          characters: [...activeBrandCoreChars],
                         })
                       }
                     >
-                      Solo Core 4
+                      Solo destacados
                     </button>
                     <button
                       type="button"
@@ -495,7 +530,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                   </div>
                 </div>
                 <div className="goal-chip-picker">
-                  {allCharacters.map((c) => {
+                  {scopedCharacters.map((c) => {
                     const selected = activeGoal.characters.includes(c);
                     const st = charStats.get(c) || { total: 0, owned: 0 };
                     return (

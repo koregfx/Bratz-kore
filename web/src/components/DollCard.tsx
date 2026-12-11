@@ -12,13 +12,16 @@ import {
   Star,
   Target,
 } from "lucide-react";
-import type { DollItem } from "../types";
-import { getBrandColor, getCharColor, isCollectorItem } from "../utils/catalog";
+import type { CollectionDefinition, DisplayStatus, DollItem } from "../types";
+import { getCharColor, isCollectorItem } from "../utils/catalog";
+import { getBrandShortLabel, getCollectionAccentColor } from "../utils/collections";
 import { getProviderShortLabel } from "../utils/overrides";
+import { formatPoints } from "../utils/shop";
 
 interface DollCardProps {
   item: DollItem;
   showBrand?: boolean;
+  collectionsByName?: Map<string, CollectionDefinition>;
   isAdmin?: boolean;
   owned: boolean;
   wish: boolean;
@@ -29,6 +32,9 @@ interface DollCardProps {
   showGoalBadge: boolean;
   userPhotoCount: number;
   note: string;
+  shopEnabled?: boolean;
+  displayStatus?: DisplayStatus;
+  shopPrice?: number;
   onOpen: (id: string) => void;
   onAdminEdit?: (id: string) => void;
   onToggleOwned: (id: string) => void;
@@ -42,6 +48,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
   ({
     item,
     showBrand = false,
+    collectionsByName,
     isAdmin = false,
     owned,
     wish,
@@ -52,6 +59,9 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
     showGoalBadge,
     userPhotoCount,
     note,
+    shopEnabled = false,
+    displayStatus = "displayed",
+    shopPrice,
     onOpen,
     onAdminEdit,
     onToggleOwned,
@@ -60,7 +70,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
     onToggleCompare,
     onToggleCustomGoal,
   }) => {
-    const collector = isCollectorItem(item);
+    const collector = isCollectorItem(item, collectionsByName);
     const charColor = getCharColor(item.character);
     const [coverSrc, setCoverSrc] = useState(item.cover);
     const [imgFailed, setImgFailed] = useState(false);
@@ -104,14 +114,25 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
                   className="pill pill-brand"
                   style={
                     {
-                      "--brand-color": getBrandColor(item.brand),
+                      "--brand-color": getCollectionAccentColor(
+                        item.brand,
+                        collectionsByName,
+                      ),
                     } as React.CSSProperties
                   }
                 >
-                  {item.brand === "Monster High" ? "MH" : item.brand}
+                  {getBrandShortLabel(item.brand, collectionsByName)}
                 </span>
               )}
               {metaBadge && <span className="pill pill-year">{metaBadge}</span>}
+              {item.isVariantCard && item.variantLabel && (
+                <span
+                  className="pill pill-variant"
+                  title={`Variante: ${item.variantLabel}`}
+                >
+                  <Layers size={10} /> {item.variantLabel}
+                </span>
+              )}
               {item.variants && item.variants.length > 1 && (
                 <span
                   className="pill pill-variant"
@@ -125,6 +146,15 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
               )}
               {collector && <span className="pill pill-collector">Collector</span>}
               {owned && <span className="pill pill-owned">Mía</span>}
+              {shopEnabled && owned && (
+                displayStatus === "stored" ? (
+                  <span className="pill pill-stored">
+                    Guardada{typeof shopPrice === "number" ? ` · ${formatPoints(shopPrice)}` : ""}
+                  </span>
+                ) : (
+                  <span className="pill pill-displayed">Expuesta</span>
+                )
+              )}
               {inActiveGoal && showGoalBadge && (
                 <span className="pill pill-goal">Meta</span>
               )}
@@ -209,7 +239,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
             </button>
             <button
               type="button"
-              className={`icon-btn ${fav ? "active-fav" : ""}`}
+              className={`icon-btn ${fav ? "active-fav" : "card-action-secondary"}`}
               title="Favorita"
               onClick={() => onToggleFav(item.id)}
             >
@@ -217,7 +247,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
             </button>
             <button
               type="button"
-              className={`icon-btn ${comparing ? "active-cmp" : ""}`}
+              className={`icon-btn ${comparing ? "active-cmp" : "card-action-secondary"}`}
               title="Comparar lado a lado"
               onClick={() => onToggleCompare(item.id)}
             >
@@ -226,9 +256,9 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
             {isAdmin && onAdminEdit && !item.isCustomDoll && (
               <button
                 type="button"
-                className="icon-btn"
-                title="Editar / Agrupar (Admin)"
-                onClick={() => onAdminEdit(item.id)}
+                className="icon-btn card-action-secondary"
+                title="Editar / Unir / Variantes (Admin)"
+                onClick={() => onAdminEdit(item.variantGroupId || item.id)}
               >
                 <Pencil size={13} />
               </button>

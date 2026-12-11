@@ -25,16 +25,38 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: "#f6f3ee",
+  interactiveWidget: "resizes-content",
 };
 
 export const metadata: Metadata = {
-  title: "Bratz & Monster High Archive · Colección",
+  applicationName: "Collector Archive",
+  title: "Collector Archive · Gestor de Colecciones",
   description:
-    "Registro completo de colecciones de Bratz y Monster High con cuentas de usuario, objetivos, notas y preferencias guardadas en Supabase.",
+    "Archivo visual multi-colección con cuentas de usuario, importación de catálogos, objetivos, notas y preferencias guardadas en Supabase.",
+  formatDetection: {
+    telephone: false,
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Dolls Archive",
+    title: "Collector",
+  },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [
+      {
+        url: "/icons/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
   },
 };
 

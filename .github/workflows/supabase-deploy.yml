@@ -1,0 +1,94 @@
+name: Deploy Supabase production
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/supabase-deploy.yml
+      - web/package.json
+      - web/pnpm-lock.yaml
+      - web/pnpm-workspace.yaml
+      - web/supabase/config.jsonc
+      - web/supabase/migrations/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: web
+    env:
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      PROD_SITE_URL: ${{ vars.PROD_SITE_URL }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/setup@v3
+        with:
+          working-directory: web
+          runtime: node@22
+          require-lockfile: true
+
+      - name: Apply pending migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          : "${SUPABASE_ACCESS_TOKEN:?Add SUPABASE_ACCESS_TOKEN to GitHub Actions secrets}"
+          : "${SUPABASE_DB_PASSWORD:?Add SUPABASE_DB_PASSWORD to GitHub Actions secrets}"
+          if [[ ! "$SUPABASE_PROJECT_REF" =~ ^[a-z]{20}$ ]]; then
+            echo '::error::Set SUPABASE_PROJECT_REF to the production project reference in GitHub Actions secrets.'
+            exit 1
+          fi
+          if [[ -n "$PROD_SITE_URL" && ! "$PROD_SITE_URL" =~ ^https://[a-zA-Z0-9][a-zA-Z0-9.-]*/?$ ]]; then
+            echo '::error::Set PROD_SITE_URL to the HTTPS origin of the production site, without a path.'
+            exit 1
+          fi
+          pnpm exec supabase db push --remote="$SUPABASE_PROJECT_REF" --skip-vault --yes
+
+      - name: Verify the private photos bucket
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          curl --fail --silent --show-error \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/storage/buckets" |
+            jq --exit-status 'any(.[]; .id == "user-doll-photos" and .public == false)' >/dev/null || {
+              echo '::error::Could not verify that user-doll-photos exists and is private.'
+              exit 1
+            }
+
+      - name: Sync Auth URLs
+        if: vars.PROD_SITE_URL != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          endpoint="https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/auth"
+          site_url="${PROD_SITE_URL%/}"
+          auth_header="Authorization: Bearer $SUPABASE_ACCESS_TOKEN"
+          auth_update=$(curl --fail --silent --show-error --header "$auth_header" "$endpoint" |
+            jq --compact-output --arg site "$site_url" '{
+              site_url: $site,
+              uri_allow_list: (
+                ((.uri_allow_list // "") | split(",") | map(select(length > 0)))
+                + [$site + "/auth/callback", "http://localhost:3000/auth/callback"]
+                | unique | join(",")
+              )
+            }')
+          curl --fail --silent --show-error --output /dev/null --request PATCH \
+            --header "$auth_header" --header 'Content-Type: application/json' \
+            --data "$auth_update" "$endpoint"

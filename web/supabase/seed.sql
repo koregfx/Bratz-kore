@@ -1,0 +1,2 @@
+-- Local-only seed script executed automatically on `supabase db reset`.
+-- Keep empty by default so no hardcoded credentials or test accounts are committed.

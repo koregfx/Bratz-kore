@@ -3,14 +3,12 @@ import { loadCatalogOverridesAction } from "@/app/actions/admin";
 import { checkIsAdminForUser } from "@/lib/auth/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { isPrismaDbConfigured } from "@/prisma/db";
 import type { AuthUserSummary } from "@/types";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const configured = isSupabaseConfigured();
-  const prismaConfigured = isPrismaDbConfigured();
   let initialUser: AuthUserSummary | null = null;
 
   if (configured) {
@@ -37,7 +35,6 @@ export default async function HomePage() {
     <ArchiveApp
       initialUser={initialUser}
       supabaseConfigured={configured}
-      prismaConfigured={prismaConfigured}
       initialOverrides={initialOverrides}
     />
   );

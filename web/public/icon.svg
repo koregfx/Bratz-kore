@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="obsidianBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#211c19" />
+      <stop offset="100%" stop-color="#181513" />
+    </radialGradient>
+    <linearGradient id="crimsonGrad" x1="256" y1="100" x2="256" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d0266b" />
+      <stop offset="100%" stop-color="#b81d5b" />
+    </linearGradient>
+  </defs>
+  <rect x="13" y="13" width="486" height="486" rx="92" fill="url(#obsidianBg)" />
+  <rect x="41" y="41" width="430" height="430" rx="62" stroke="#d4af64" stroke-opacity="0.72" stroke-width="8.5" />
+  <g transform="translate(256 256) rotate(45)">
+    <rect x="-115" y="-115" width="230" height="230" rx="24" fill="url(#crimsonGrad)" stroke="#d4af64" stroke-opacity="0.85" stroke-width="7" />
+  </g>
+  <path
+    d="M256 143 Q256 256 369 256 Q256 256 256 369 Q256 256 143 256 Q256 256 256 143 Z"
+    fill="#fbf9f5"
+  />
+</svg>

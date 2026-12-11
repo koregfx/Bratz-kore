@@ -1,5 +1,5 @@
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { getPrismaDb, isPrismaDbConfigured } from "@/prisma/db";
 
 function isEmailInAdminAllowlist(email?: string | null): boolean {
   if (!email) return false;
@@ -16,42 +16,6 @@ export async function checkIsAdminForUser(
   userId: string,
   email?: string | null,
 ): Promise<boolean> {
-  if (isEmailInAdminAllowlist(email)) {
-    // Auto-sync is_admin = true in DB when Prisma is configured so RLS also recognizes the admin
-    if (isPrismaDbConfigured()) {
-      try {
-        const db = await getPrismaDb();
-        await db
-          .asServiceRole()
-          .orm.public.Profile.upsert({
-            create: {
-              id: userId,
-              displayName: email ? email.split("@")[0] : "Admin",
-              isAdmin: true,
-            },
-            update: { isAdmin: true },
-          });
-      } catch {
-        // Ignore if table not migrated yet
-      }
-    }
-    return true;
-  }
-
-  if (isPrismaDbConfigured()) {
-    try {
-      const db = await getPrismaDb();
-      const row = await db
-        .asServiceRole()
-        .orm.public.Profile.where({ id: userId })
-        .select("isAdmin")
-        .first();
-      if (row?.isAdmin) return true;
-    } catch {
-      // Fall through to Supabase client check
-    }
-  }
-
   const supabase = await getSupabaseServerClient();
   if (supabase) {
     const { data } = await supabase
@@ -60,6 +24,21 @@ export async function checkIsAdminForUser(
       .eq("id", userId)
       .maybeSingle();
     if (data?.is_admin) return true;
+  }
+
+  if (isEmailInAdminAllowlist(email)) {
+    const serviceClient = getSupabaseServiceRoleClient();
+    if (serviceClient) {
+      await serviceClient.from("profiles").upsert(
+        {
+          id: userId,
+          display_name: email ? email.split("@")[0] : "Admin",
+          is_admin: true,
+        },
+        { onConflict: "id" },
+      );
+    }
+    return true;
   }
 
   return false;

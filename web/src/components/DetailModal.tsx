@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   Camera,
@@ -8,19 +8,34 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Crown,
   ExternalLink,
+  Eye,
   Heart,
   ImagePlus,
   Layers,
+  Nfc,
+  Package,
   Pencil,
+  ShoppingBag,
   Star,
+  Store,
   Target,
   Trash2,
   X,
 } from "lucide-react";
-import type { BackdropMode, CollectionGoal, DollItem } from "../types";
+import type {
+  BackdropMode,
+  CollectionGoal,
+  DisplayStatus,
+  DollItem,
+  WishlistItemMeta,
+  WishlistPriority,
+} from "../types";
 import { getExternalLinkLabel } from "../utils/catalog";
+import { triggerLightHaptic } from "../utils/haptics";
 import { getProviderShortLabel } from "../utils/overrides";
+import { formatPoints } from "../utils/shop";
 
 interface DetailModalProps {
   item: DollItem | null;
@@ -35,7 +50,14 @@ interface DetailModalProps {
   customCoverPhotoId: string | null;
   defaultBackdrop?: BackdropMode;
   note: string;
+  shopEnabled?: boolean;
+  displayStatus?: DisplayStatus;
+  shopPrice?: number;
+  defaultDollPrice?: number;
+  pointsBalance?: number;
+  wishlistMeta?: WishlistItemMeta;
   onClose: () => void;
+  onOpenDoll?: (dollId: string) => void;
   onAdminEdit?: (dollId: string) => void;
   onStepDoll: (delta: number) => void;
   onToggleOwned: (id: string) => void;
@@ -44,6 +66,11 @@ interface DetailModalProps {
   onToggleCompare: (id: string) => void;
   onToggleCustomGoal: (id: string) => void;
   onChangeNote: (id: string, note: string) => void;
+  onChangeDisplayStatus?: (dollId: string, status: DisplayStatus) => void;
+  onChangeShopPrice?: (dollId: string, price: number | null) => void;
+  onBuyInShop?: (dollId: string) => void;
+  onUpdateWishlistMeta?: (dollId: string, patch: Partial<WishlistItemMeta>) => void;
+  onMarkAcquiredWithPurchase?: (doll: DollItem) => void;
   onUploadPhotos: (
     dollId: string,
     files: FileList | File[],
@@ -72,7 +99,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   customCoverPhotoId,
   defaultBackdrop = "white",
   note,
+  shopEnabled = false,
+  displayStatus = "displayed",
+  shopPrice,
+  defaultDollPrice = 300,
+  pointsBalance = 0,
+  wishlistMeta,
   onClose,
+  onOpenDoll,
   onAdminEdit,
   onStepDoll,
   onToggleOwned,
@@ -81,6 +115,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   onToggleCompare,
   onToggleCustomGoal,
   onChangeNote,
+  onChangeDisplayStatus,
+  onChangeShopPrice,
+  onBuyInShop,
+  onUpdateWishlistMeta,
+  onMarkAcquiredWithPurchase,
   onUploadPhotos,
   onDeleteUserPhoto,
   onUpdateUserPhotoCaption,
@@ -106,10 +145,16 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     setBackdrop(defaultBackdrop);
   }, [defaultBackdrop]);
   const dragOrigin = useRef({ x: 0, y: 0 });
-  const touchSwipeRef = useRef<{ x: number; y: number } | null>(null);
+  const touchSwipeRef = useRef<{ x: number; y: number; moved: boolean } | null>(
+    null,
+  );
+  const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const lastTouchEndTimeRef = useRef<number>(0);
   const movedRef = useRef(false);
   const filmstripRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!item) return;
@@ -125,13 +170,28 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     setResText("");
   }, [item?.id, initialPhotoIndex]);
 
-  // Clamp photoIdx if a user photo gets deleted
+  const activeImages = useMemo(() => {
+    if (!item) return [];
+    const displayedImages = item.images.filter((img) => {
+      if (selectedVariantId !== "all") {
+        const vId = img.variantId || "base";
+        if (vId !== selectedVariantId && !img.isUserPhoto) return false;
+      }
+      if (selectedProvider !== "all") {
+        if ((img.provider || "") !== selectedProvider) return false;
+      }
+      return true;
+    });
+    return displayedImages.length ? displayedImages : item.images;
+  }, [item, selectedVariantId, selectedProvider]);
+
+  // Clamp photoIdx when activeImages shrinks (e.g. filter change or photo deletion)
   useEffect(() => {
-    if (!item) return;
-    if (photoIdx >= item.images.length && item.images.length > 0) {
-      setPhotoIdx(item.images.length - 1);
+    if (!item || activeImages.length === 0) return;
+    if (photoIdx >= activeImages.length) {
+      setPhotoIdx(activeImages.length - 1);
     }
-  }, [item, photoIdx]);
+  }, [item, activeImages.length, photoIdx]);
 
   useEffect(() => {
     if (!item) return;
@@ -140,12 +200,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        setPhotoIdx((i) => (i - 1 + item.images.length) % item.images.length);
+        if (!activeImages.length) return;
+        setPhotoIdx((i) => (i - 1 + activeImages.length) % activeImages.length);
         setZoom(1);
         setPan({ x: 0, y: 0 });
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        setPhotoIdx((i) => (i + 1) % item.images.length);
+        if (!activeImages.length) return;
+        setPhotoIdx((i) => (i + 1) % activeImages.length);
         setZoom(1);
         setPan({ x: 0, y: 0 });
       } else if (e.key === "[") {
@@ -165,7 +227,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [item, onStepDoll]);
+  }, [item, activeImages.length, onStepDoll]);
 
   useEffect(() => {
     const strip = filmstripRef.current;
@@ -182,17 +244,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
   if (!item) return null;
 
-  const displayedImages = item.images.filter((img) => {
-    if (selectedVariantId !== "all") {
-      const vId = img.variantId || "base";
-      if (vId !== selectedVariantId && !img.isUserPhoto) return false;
-    }
-    if (selectedProvider !== "all") {
-      if ((img.provider || "") !== selectedProvider) return false;
-    }
-    return true;
-  });
-  const activeImages = displayedImages.length ? displayedImages : item.images;
   const safeIdx = Math.max(
     0,
     Math.min(photoIdx, Math.max(0, activeImages.length - 1)),
@@ -275,6 +326,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         <div className="viewer-pane">
           <div className="viewer-topbar">
             <div className="viewer-controls">
+              <button
+                type="button"
+                className="close-modal mobile-only-close"
+                aria-label="Cerrar ficha"
+                onClick={onClose}
+              >
+                <X size={18} />
+              </button>
               <span style={{ fontWeight: 700, fontSize: "0.86rem" }}>
                 {safeIdx + 1} / {activeImages.length}
               </span>
@@ -284,20 +343,28 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 </span>
               )}
               {currentImg?.variantLabel &&
-                item.variants &&
-                item.variants.length > 1 && (
+              item.variants &&
+              item.variants.length > 1 ? (
+                <span className="pill pill-variant">
+                  {currentImg.variantLabel}
+                </span>
+              ) : (
+                item.isVariantCard &&
+                item.variantLabel && (
                   <span className="pill pill-variant">
-                    {currentImg.variantLabel}
+                    {item.variantLabel}
                   </span>
-                )}
+                )
+              )}
               {isCurrentUserPhoto && (
                 <span className="pill pill-user-photo">
                   <Camera size={11} /> Mi foto
                 </span>
               )}
-              {resText && <span className="kbd-hint">{resText}</span>}
+              {resText && <span className="kbd-hint desktop-only-hint">{resText}</span>}
             </div>
-            <div className="viewer-controls">
+
+            <div className="viewer-controls viewer-desktop-tools">
               <button
                 type="button"
                 className="mini-btn"
@@ -347,21 +414,80 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   Original ↗
                 </a>
               )}
+            </div>
+
+            <div className="viewer-controls viewer-mobile-tools">
+              {zoom > 1.05 && (
+                <button
+                  type="button"
+                  className="mini-btn active"
+                  title="Reiniciar zoom"
+                  onClick={resetZoom}
+                >
+                  {Math.round(zoom * 100)}% ✕
+                </button>
+              )}
               <button
                 type="button"
-                className="close-modal mobile-only-close"
-                aria-label="Cerrar ficha"
-                onClick={onClose}
+                className="mini-btn"
+                title="Cambiar fondo del visor"
+                onClick={() => {
+                  const order: BackdropMode[] = ["white", "dark", "check"];
+                  const nextIdx = (order.indexOf(backdrop) + 1) % order.length;
+                  setBackdrop(order[nextIdx]);
+                }}
               >
-                <X size={18} />
+                {backdrop === "white"
+                  ? "Fondo: Blanco"
+                  : backdrop === "dark"
+                    ? "Fondo: Oscuro"
+                    : "Fondo: PNG"}
               </button>
+              {currentImg && (
+                <a
+                  className="mini-btn"
+                  href={currentImg.src}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Abrir imagen original"
+                  style={{ textDecoration: "none" }}
+                >
+                  <ExternalLink size={13} />
+                </a>
+              )}
             </div>
           </div>
 
-          {/* VARIANT & PROVIDER SUB-BAR */}
+          {/* VARIANT, SIBLING & PROVIDER SUB-BAR */}
           {((item.variants && item.variants.length > 1) ||
+            (item.siblingVariants && item.siblingVariants.length > 1) ||
             imageProviders.length > 1) && (
             <div className="viewer-subbar">
+              {item.siblingVariants && item.siblingVariants.length > 1 && (
+                <div
+                  className="subbar-group"
+                  role="navigation"
+                  aria-label="Variantes relacionadas"
+                >
+                  <span className="subbar-label">
+                    <Layers size={12} /> Variantes relacionadas:
+                  </span>
+                  {item.siblingVariants.map((sib) => (
+                    <button
+                      key={sib.id}
+                      type="button"
+                      className={`mini-btn ${sib.isCurrent ? "active" : ""}`}
+                      onClick={() => {
+                        if (!sib.isCurrent) onOpenDoll?.(sib.id);
+                      }}
+                    >
+                      {sib.label}
+                      {sib.year ? ` (${sib.year})` : ""}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {item.variants && item.variants.length > 1 && (
                 <div className="subbar-group" role="tablist" aria-label="Variantes">
                   <span className="subbar-label">
@@ -444,22 +570,104 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               dragging ? "dragging" : ""
             }`}
             onTouchStart={(e) => {
-              if (zoom > 1.05 || e.touches.length !== 1) return;
-              touchSwipeRef.current = {
-                x: e.touches[0].clientX,
-                y: e.touches[0].clientY,
-              };
+              if (e.touches.length === 2) {
+                const dist = Math.hypot(
+                  e.touches[0].clientX - e.touches[1].clientX,
+                  e.touches[0].clientY - e.touches[1].clientY,
+                );
+                pinchRef.current = { dist: Math.max(10, dist), startZoom: zoom };
+                touchSwipeRef.current = null;
+                setDragging(false);
+                return;
+              }
+              if (e.touches.length === 1) {
+                pinchRef.current = null;
+                touchSwipeRef.current = {
+                  x: e.touches[0].clientX,
+                  y: e.touches[0].clientY,
+                  moved: false,
+                };
+              }
+            }}
+            onTouchMove={(e) => {
+              if (e.touches.length === 2 && pinchRef.current) {
+                const newDist = Math.hypot(
+                  e.touches[0].clientX - e.touches[1].clientX,
+                  e.touches[0].clientY - e.touches[1].clientY,
+                );
+                const ratio = newDist / pinchRef.current.dist;
+                const nextZoom = Math.max(
+                  1,
+                  Math.min(4.5, +(pinchRef.current.startZoom * ratio).toFixed(2)),
+                );
+                setZoom(nextZoom);
+                if (nextZoom <= 1.02) {
+                  setPan({ x: 0, y: 0 });
+                }
+                return;
+              }
+              if (e.touches.length === 1 && touchSwipeRef.current) {
+                const dx = e.touches[0].clientX - touchSwipeRef.current.x;
+                const dy = e.touches[0].clientY - touchSwipeRef.current.y;
+                if (Math.hypot(dx, dy) > 10) {
+                  touchSwipeRef.current.moved = true;
+                }
+              }
             }}
             onTouchEnd={(e) => {
-              if (zoom > 1.05 || !touchSwipeRef.current || !e.changedTouches.length) {
+              lastTouchEndTimeRef.current = Date.now();
+              if (pinchRef.current) {
+                if (e.touches.length < 2) {
+                  pinchRef.current = null;
+                  if (zoom <= 1.04) {
+                    resetZoom();
+                  }
+                }
+                return;
+              }
+              if (!touchSwipeRef.current || !e.changedTouches.length) {
                 touchSwipeRef.current = null;
                 return;
               }
-              const dx = e.changedTouches[0].clientX - touchSwipeRef.current.x;
-              const dy = e.changedTouches[0].clientY - touchSwipeRef.current.y;
+              const endTouch = e.changedTouches[0];
+              const dx = endTouch.clientX - touchSwipeRef.current.x;
+              const dy = endTouch.clientY - touchSwipeRef.current.y;
+              const wasTap = !touchSwipeRef.current.moved && Math.hypot(dx, dy) < 20;
               touchSwipeRef.current = null;
-              if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3 && item.images.length > 1) {
+
+              if (
+                zoom <= 1.05 &&
+                Math.abs(dx) > 45 &&
+                Math.abs(dx) > Math.abs(dy) * 1.25 &&
+                activeImages.length > 1
+              ) {
+                triggerLightHaptic(5);
                 selectPhoto(dx < 0 ? photoIdx + 1 : photoIdx - 1);
+                lastTapRef.current = null;
+                return;
+              }
+
+              if (wasTap && (e.target as HTMLElement).tagName === "IMG") {
+                const now = Date.now();
+                const prev = lastTapRef.current;
+                if (
+                  prev &&
+                  now - prev.time < 280 &&
+                  Math.hypot(endTouch.clientX - prev.x, endTouch.clientY - prev.y) < 32
+                ) {
+                  lastTapRef.current = null;
+                  if (zoom <= 1.05) {
+                    setZoom(2.2);
+                  } else {
+                    resetZoom();
+                  }
+                } else {
+                  lastTapRef.current = {
+                    time: now,
+                    x: endTouch.clientX,
+                    y: endTouch.clientY,
+                  };
+                }
               }
             }}
             onWheel={(e) => {
@@ -470,7 +678,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               if (next <= 1) setPan({ x: 0, y: 0 });
             }}
             onPointerDown={(e) => {
-              if (zoom <= 1.01 || (e.target as HTMLElement).tagName !== "IMG") {
+              if (
+                zoom <= 1.01 ||
+                pinchRef.current ||
+                (e.target as HTMLElement).tagName !== "IMG"
+              ) {
                 return;
               }
               setDragging(true);
@@ -482,7 +694,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               (e.target as HTMLElement).setPointerCapture(e.pointerId);
             }}
             onPointerMove={(e) => {
-              if (!dragging) return;
+              if (!dragging || pinchRef.current) return;
               movedRef.current = true;
               setPan({
                 x: e.clientX - dragOrigin.current.x,
@@ -517,6 +729,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   }
                 }}
                 onClick={() => {
+                  if (Date.now() - lastTouchEndTimeRef.current < 450) {
+                    return;
+                  }
                   if (movedRef.current) {
                     movedRef.current = false;
                     return;
@@ -670,11 +885,47 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             <span className="tag-link" style={{ cursor: "default" }}>
               {item.type}
             </span>
+            {item.isVariantCard && item.variantLabel && (
+              <span className="pill pill-variant">
+                Variante: {item.variantLabel}
+              </span>
+            )}
             {item.badges.map((b) => (
               <span key={b} className="pill pill-collector">
                 {b}
               </span>
             ))}
+          </div>
+
+          <div className="status-grid">
+            <button
+              type="button"
+              className={`status-toggle ${owned ? "active-owned" : ""}`}
+              onClick={() => onToggleOwned(item.id)}
+            >
+              <Check size={15} /> La tengo
+            </button>
+            <button
+              type="button"
+              className={`status-toggle ${wish ? "active-wish" : ""}`}
+              onClick={() => onToggleWish(item.id)}
+            >
+              <Heart size={15} /> Wishlist
+            </button>
+            <button
+              type="button"
+              className={`status-toggle ${fav ? "active-fav" : ""}`}
+              onClick={() => onToggleFav(item.id)}
+            >
+              <Star size={15} /> Favorita
+            </button>
+            <button
+              type="button"
+              className={`status-toggle ${comparing ? "active-cmp" : ""}`}
+              onClick={() => onToggleCompare(item.id)}
+            >
+              <ArrowLeftRight size={15} /> Comparar
+            </button>
           </div>
 
           {(item.adminNotes || activeVariantObj?.notes) && (
@@ -694,17 +945,40 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               <Camera size={16} />
               <div>
                 <strong>Mis fotos ({userPhotoCount})</strong>
-                <span>Sube o arrastra fotos reales de tu muñeca</span>
+                <span>Sube o haz una foto real de esta pieza</span>
               </div>
             </div>
-            <button
-              type="button"
-              className="btn btn-pink btn-sm"
-              disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <ImagePlus size={14} /> {uploading ? "Subiendo..." : "Subir"}
-            </button>
+            <div className="detail-upload-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm mobile-camera-btn"
+                disabled={uploading}
+                onClick={() => cameraInputRef.current?.click()}
+              >
+                <Camera size={14} /> Cámara
+              </button>
+              <button
+                type="button"
+                className="btn btn-pink btn-sm"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <ImagePlus size={14} /> {uploading ? "Subiendo..." : "Subir"}
+              </button>
+            </div>
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={(e) => {
+                if (e.target.files?.length) {
+                  void handleFiles(e.target.files);
+                }
+                e.target.value = "";
+              }}
+            />
             <input
               ref={fileInputRef}
               type="file"
@@ -755,36 +1029,173 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             )}
           </div>
 
-          <div className="status-grid">
-            <button
-              type="button"
-              className={`status-toggle ${owned ? "active-owned" : ""}`}
-              onClick={() => onToggleOwned(item.id)}
-            >
-              <Check size={15} /> La tengo
-            </button>
-            <button
-              type="button"
-              className={`status-toggle ${wish ? "active-wish" : ""}`}
-              onClick={() => onToggleWish(item.id)}
-            >
-              <Heart size={15} /> Wishlist
-            </button>
-            <button
-              type="button"
-              className={`status-toggle ${fav ? "active-fav" : ""}`}
-              onClick={() => onToggleFav(item.id)}
-            >
-              <Star size={15} /> Favorita
-            </button>
-            <button
-              type="button"
-              className={`status-toggle ${comparing ? "active-cmp" : ""}`}
-              onClick={() => onToggleCompare(item.id)}
-            >
-              <ArrowLeftRight size={15} /> Comparar
-            </button>
-          </div>
+          {shopEnabled && owned && (
+            <div className="detail-shop-card">
+              <div className="detail-shop-head">
+                <span>
+                  <Store size={14} /> Mi Tienda Propia
+                </span>
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={displayStatus === "displayed" ? "active" : ""}
+                    onClick={() => onChangeDisplayStatus?.(item.id, "displayed")}
+                  >
+                    <Eye size={12} /> Expuesta
+                  </button>
+                  <button
+                    type="button"
+                    className={displayStatus === "stored" ? "active" : ""}
+                    onClick={() => onChangeDisplayStatus?.(item.id, "stored")}
+                  >
+                    <Package size={12} /> Guardada
+                  </button>
+                </div>
+              </div>
+
+              <div className="detail-shop-price-row">
+                <label htmlFor="detailShopPrice">Precio en tienda</label>
+                <div className="detail-shop-price-input">
+                  <input
+                    id="detailShopPrice"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={1000000}
+                    value={typeof shopPrice === "number" ? shopPrice : ""}
+                    placeholder={String(defaultDollPrice)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === "") {
+                        onChangeShopPrice?.(item.id, null);
+                      } else {
+                        onChangeShopPrice?.(
+                          item.id,
+                          Math.max(0, Math.min(1_000_000, Math.round(Number(raw) || 0))),
+                        );
+                      }
+                    }}
+                  />
+                  <span>pts</span>
+                </div>
+              </div>
+
+              {displayStatus === "stored" && (() => {
+                const effectivePrice =
+                  typeof shopPrice === "number" ? shopPrice : defaultDollPrice;
+                const canAfford = pointsBalance >= effectivePrice;
+                return (
+                  <button
+                    type="button"
+                    className={`btn ${canAfford ? "btn-pink" : "btn-ghost"} btn-sm`}
+                    style={{ width: "100%", justifyContent: "center" }}
+                    disabled={!canAfford}
+                    onClick={() => onBuyInShop?.(item.id)}
+                  >
+                    <Nfc size={14} />{" "}
+                    {canAfford
+                      ? `Comprar con tarjeta RFID · ${formatPoints(effectivePrice)}`
+                      : `Te faltan ${formatPoints(effectivePrice - pointsBalance)}`}
+                  </button>
+                );
+              })()}
+            </div>
+          )}
+
+          {wish && (
+            <div className="detail-wish-card">
+              <div className="detail-shop-head">
+                <span>
+                  <Heart size={14} /> En tu Wishlist visual
+                </span>
+                <div className="wl-inline-prio">
+                  {(
+                    [
+                      ["grail", "Grial"],
+                      ["high", "Alta"],
+                      ["medium", "Media"],
+                      ["low", "Baja"],
+                    ] as [WishlistPriority, string][]
+                  ).map(([prioId, prioLabel]) => (
+                    <button
+                      key={prioId}
+                      type="button"
+                      className={`mini-btn ${
+                        (wishlistMeta?.priority || "medium") === prioId
+                          ? "active"
+                          : ""
+                      }`}
+                      onClick={() =>
+                        onUpdateWishlistMeta?.(item.id, { priority: prioId })
+                      }
+                    >
+                      {prioId === "grail" && <Crown size={11} />}
+                      {prioLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="wl-inline-inputs">
+                <label>
+                  <span>Precio objetivo (€)</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="0.01"
+                    value={
+                      typeof wishlistMeta?.targetPrice === "number"
+                        ? wishlistMeta.targetPrice
+                        : ""
+                    }
+                    placeholder="Ej. 45"
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === "") {
+                        onUpdateWishlistMeta?.(item.id, { targetPrice: null });
+                      } else {
+                        const parsed = Math.max(
+                          0,
+                          Math.round(Number(raw) * 100) / 100,
+                        );
+                        if (Number.isFinite(parsed)) {
+                          onUpdateWishlistMeta?.(item.id, {
+                            targetPrice: parsed,
+                          });
+                        }
+                      }
+                    }}
+                  />
+                </label>
+                <label>
+                  <span>Enlace de compra / anuncio</span>
+                  <input
+                    type="url"
+                    value={wishlistMeta?.link || ""}
+                    placeholder="https://..."
+                    onChange={(e) =>
+                      onUpdateWishlistMeta?.(item.id, { link: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+
+              {onMarkAcquiredWithPurchase && (
+                <button
+                  type="button"
+                  className="btn btn-pink btn-sm"
+                  style={{ width: "100%", justifyContent: "center" }}
+                  onClick={() => {
+                    onClose();
+                    onMarkAcquiredWithPurchase(item);
+                  }}
+                >
+                  <ShoppingBag size={14} /> ¡La conseguí! Registrar compra
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="note-box">
             <label htmlFor="dollNote">
@@ -830,6 +1241,13 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 <span className="meta-val">{currentImg.name}</span>
               </div>
             )}
+            {item.attributes &&
+              Object.entries(item.attributes).map(([attrKey, attrVal]) => (
+                <div key={attrKey} className="meta-row">
+                  <span className="meta-key">{attrKey}</span>
+                  <span className="meta-val">{attrVal}</span>
+                </div>
+              ))}
           </div>
 
           <div className="details-links">
@@ -839,10 +1257,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 className="btn btn-cyan"
                 onClick={() => {
                   onClose();
-                  onAdminEdit(item.id);
+                  onAdminEdit(item.variantGroupId || item.id);
                 }}
               >
-                <Pencil size={14} /> Editar / Agrupar / Variantes (Admin)
+                <Pencil size={14} /> Editar / Unir / Variantes (Admin)
               </button>
             )}
             {item.folder && (
@@ -876,7 +1294,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 <Trash2 size={14} /> Eliminar muñeca propia
               </button>
             )}
-            <div className="doll-nav-row">
+            <div className="doll-nav-row detail-mobile-sticky-nav">
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -894,7 +1312,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 Siguiente →
               </button>
             </div>
-            <div className="kbd-hint" style={{ textAlign: "center" }}>
+            <div className="kbd-hint desktop-only-hint" style={{ textAlign: "center" }}>
               Atajos: <kbd>←</kbd>
               <kbd>→</kbd> foto · <kbd>[</kbd>
               <kbd>]</kbd> muñeca · <kbd>Z</kbd> zoom · <kbd>Esc</kbd> cerrar
