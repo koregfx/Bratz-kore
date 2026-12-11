@@ -17,7 +17,7 @@
     "supabase:types": "supabase gen types typescript > src/lib/supabase/database.types.ts",
     "supabase:env": "node scripts/sync-local-supabase-env.mjs",
     "supabase:verify": "node scripts/verify-supabase-flow.mjs",
-    "test:unit": "node --test scripts/test-shop-logic.mjs scripts/test-wishlist-purchases.mjs"
+    "test:unit": "node --test scripts/test-shop-logic.mjs scripts/test-wishlist-purchases.mjs scripts/test-image-search.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

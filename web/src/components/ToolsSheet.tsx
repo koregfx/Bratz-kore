@@ -16,6 +16,7 @@ import {
   Heart,
   LogIn,
   LogOut,
+  Search,
   Settings,
   Shield,
   Shuffle,
@@ -74,6 +75,7 @@ interface ToolsSheetProps {
   onOpenCollections: (tab?: CollectionsTab) => void;
   onOpenAdmin: () => void;
   onOpenUploadPhotos: () => void;
+  onOpenImageFinder?: () => void;
   onRandomItem: () => void;
   onExportBackup: () => void;
   onTriggerImportBackup: () => void;
@@ -126,6 +128,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
   onOpenCollections,
   onOpenAdmin,
   onOpenUploadPhotos,
+  onOpenImageFinder,
   onRandomItem,
   onExportBackup,
   onTriggerImportBackup,
@@ -585,6 +588,23 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
                       <span>{activeGoalName}</span>
                     </div>
                   </button>
+
+                  {onOpenImageFinder && (
+                    <button
+                      type="button"
+                      className="tools-action-btn tools-action-highlight"
+                      onClick={() => {
+                        onClose();
+                        onOpenImageFinder();
+                      }}
+                    >
+                      <Search size={15} />
+                      <div>
+                        <strong>Buscador de imágenes</strong>
+                        <span>Busca fotos en Google, redes sociales y wikis</span>
+                      </div>
+                    </button>
+                  )}
 
                   <button
                     type="button"

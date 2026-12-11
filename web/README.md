@@ -51,6 +51,15 @@ Servicios locales disponibles mientras Supabase está encendido:
 
 ---
 
+## Buscador de imágenes (Google, redes sociales y wikis)
+
+La aplicación incluye un **Buscador de Imágenes** integrado (accesible desde el menú de herramientas, fichas sin vista previa, detalle de muñeca, subida de fotos y Panel Admin):
+
+- **Sin configuración previa (zero-config):** consulta automáticamente **Wikis Fandom** (Bratz, Monster High, Barbie, Rainbow High, Ever After High, etc.), **Reddit**, **Bluesky**, **Wikimedia Commons** y **Openverse**, ofrece accesos directos de un clic a **Google Imágenes**, **Instagram**, **Pinterest**, **TikTok**, **X**, **eBay/Vinted/Wallapop**, extracción desde cualquier **URL** (`/api/image-search/extract`) y pegado directo de imágenes con **`Ctrl+V`**.
+- **Con Google / Web APIs opcionales:** configura en `web/.env.local` `SERPER_API_KEY`, `GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX`, `BRAVE_SEARCH_API_KEY`, `SERPAPI_API_KEY` o `SEARXNG_BASE_URL` para mostrar resultados de Google/Web e indexación de redes sociales directamente en la rejilla.
+
+---
+
 ## 2. Integración oficial Vercel ↔ Supabase (Producción)
 
 La app detecta automáticamente tanto las claves clásicas como las inyectadas por la integración oficial del Marketplace de Vercel ↔ Supabase:

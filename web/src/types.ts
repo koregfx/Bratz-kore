@@ -334,6 +334,7 @@ export type StatusFilter =
   | "wish"
   | "fav"
   | "with-photos"
+  | "without-photos"
   | "missing"
   | "collector";
 
@@ -361,4 +362,78 @@ export interface FiltersState {
   status: StatusFilter;
   sort: SortMode;
   view: ViewMode;
+}
+
+export type ImageSearchPlatformScope = "all" | "google" | "social" | "wikis";
+
+export type ImageSearchSourceId =
+  | "google_cse"
+  | "serper"
+  | "serpapi"
+  | "brave"
+  | "searxng"
+  | "fandom"
+  | "reddit"
+  | "bluesky"
+  | "wikimedia"
+  | "openverse"
+  | "url_extract";
+
+export type ImageSearchQueryPreset =
+  | "default"
+  | "nib"
+  | "oob"
+  | "stock"
+  | "real"
+  | "year";
+
+export interface ImageSearchResult {
+  id: string;
+  imageUrl: string;
+  thumbUrl: string;
+  title: string;
+  sourceName: string;
+  sourceId: ImageSearchSourceId;
+  platformCategory: "google" | "social" | "wikis" | "direct";
+  pageUrl?: string;
+  author?: string;
+  width?: number;
+  height?: number;
+  domain?: string;
+}
+
+export interface ImageSearchProviderStatus {
+  id: ImageSearchSourceId | "google_web";
+  label: string;
+  category: "google" | "social" | "wikis";
+  status: "ok" | "empty" | "unconfigured" | "error" | "rate_limited";
+  count: number;
+  message?: string;
+}
+
+export interface ImageSearchResponse {
+  query: string;
+  scope: ImageSearchPlatformScope;
+  results: ImageSearchResult[];
+  providers: ImageSearchProviderStatus[];
+  configuredWebEngines: string[];
+  cached?: boolean;
+}
+
+export interface DollSearchContext {
+  id?: string;
+  title: string;
+  brand?: string;
+  character?: string;
+  line?: string;
+  year?: number | null;
+  type?: string;
+}
+
+export interface ExternalSearchLauncher {
+  id: string;
+  label: string;
+  category: "google" | "social" | "market";
+  url: string;
+  hint: string;
 }

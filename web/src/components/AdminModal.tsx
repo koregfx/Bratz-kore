@@ -34,6 +34,7 @@ import {
   inferVariantLabel,
   toSmartThumbUrl,
 } from "@/utils/overrides";
+import { ImageFinderModal } from "@/components/ImageFinderModal";
 
 interface AdminModalProps {
   open: boolean;
@@ -146,6 +147,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     useState<VariantDisplayBehavior>("auto");
   const [editVarNotes, setEditVarNotes] = useState("");
   const [editVarUrls, setEditVarUrls] = useState("");
+  const [finderOpen, setFinderOpen] = useState(false);
 
   const baseById = useMemo(
     () => new Map(baseItems.map((i) => [i.id, i])),
@@ -154,7 +156,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   // Sync selected item when modal opens
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setFinderOpen(false);
+      return;
+    }
     if (initialDollId && baseById.has(initialDollId)) {
       setSelectedId(initialDollId);
       setTab("meta");
@@ -1526,9 +1531,26 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             {tab === "images" && selectedBase && draft && (
               <div className="admin-pane-scroll">
                 <div className="admin-section-box">
-                  <span className="goal-section-label">
-                    Añadir URL de imagen extra con proveedor
-                  </span>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <span className="goal-section-label" style={{ margin: 0 }}>
+                      Añadir URL de imagen extra con proveedor
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-pink btn-sm"
+                      onClick={() => setFinderOpen(true)}
+                    >
+                      <Search size={13} /> Buscar en Google y redes
+                    </button>
+                  </div>
                   <div className="prefs-two-cols">
                     <div className="auth-field" style={{ gridColumn: "1 / -1" }}>
                       <label>URL original de la imagen</label>
@@ -1738,6 +1760,44 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           </div>
         </div>
       </div>
+
+      {selectedBase && draft && (
+        <ImageFinderModal
+          open={finderOpen}
+          targetDoll={selectedBase}
+          isAdmin={true}
+          defaultSaveTarget="catalog"
+          saveMode="doll"
+          onClose={() => setFinderOpen(false)}
+          onSaveUrlsToCatalog={async (_dollId, images, options) => {
+            const existingSrcs = new Set([
+              ...selectedBase.images.map((i) => i.src),
+              ...draft.extraImages.map((i) => i.src),
+            ]);
+            const toAppend = images.filter((img) => !existingSrcs.has(img.src));
+            const nextExtras = [
+              ...draft.extraImages,
+              ...toAppend.map((img) => ({
+                src: img.src,
+                thumb: img.thumb || toSmartThumbUrl(img.src),
+                name: img.name,
+                provider: img.provider || inferImageProvider(img.src),
+              })),
+            ];
+            const firstImg = images[0];
+            const nextCover =
+              options.setAsCover && firstImg
+                ? firstImg.thumb || firstImg.src
+                : draft.coverOverride;
+            setDraft({
+              ...draft,
+              extraImages: nextExtras,
+              coverOverride: nextCover,
+            });
+            return true;
+          }}
+        />
+      )}
     </div>
   );
 };

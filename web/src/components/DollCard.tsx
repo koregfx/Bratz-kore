@@ -9,6 +9,7 @@ import {
   ImageOff,
   Layers,
   Pencil,
+  Search,
   Star,
   Target,
 } from "lucide-react";
@@ -36,6 +37,7 @@ interface DollCardProps {
   displayStatus?: DisplayStatus;
   shopPrice?: number;
   onOpen: (id: string) => void;
+  onFindImages?: (item: DollItem) => void;
   onAdminEdit?: (id: string) => void;
   onToggleOwned: (id: string) => void;
   onToggleWish: (id: string) => void;
@@ -63,6 +65,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
     displayStatus = "displayed",
     shopPrice,
     onOpen,
+    onFindImages,
     onAdminEdit,
     onToggleOwned,
     onToggleWish,
@@ -176,6 +179,18 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
             <div className="img-fallback">
               <ImageOff size={26} />
               <span>Sin vista previa</span>
+              {onFindImages && (
+                <button
+                  type="button"
+                  className="mini-btn img-fallback-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onFindImages(item);
+                  }}
+                >
+                  <Search size={12} /> Buscar foto
+                </button>
+              )}
             </div>
           ) : (
             <img

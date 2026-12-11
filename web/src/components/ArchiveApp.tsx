@@ -149,9 +149,15 @@ import { UploadPhotosModal } from "@/components/UploadPhotosModal";
 import {
   applyCatalogOverrides,
   collectAvailableProviders,
+  inferImageProvider,
   loadLocalOverrides,
   saveLocalOverrides,
+  toSmartThumbUrl,
 } from "@/utils/overrides";
+import {
+  ImageFinderModal,
+  type ImageFinderCatalogImageInput,
+} from "@/components/ImageFinderModal";
 import {
   checkMyAdminStatusAction,
   deleteCatalogOverrideAction,
@@ -273,6 +279,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [adminTargetDollId, setAdminTargetDollId] = useState<string | null>(
     null,
   );
+  const [imageFinderState, setImageFinderState] = useState<{
+    open: boolean;
+    dollId: string | null;
+    defaultSaveTarget?: "user" | "catalog";
+  }>({ open: false, dollId: null });
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [comparePhotoIndex, setComparePhotoIndex] = useState<
     Record<string, number>
@@ -636,6 +647,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
   const anyOverlayOpen = Boolean(
     activeDoll ||
+      imageFinderState.open ||
       goalModalOpen ||
       compareOpen ||
       uploadModalOpen ||
@@ -652,6 +664,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   );
 
   const closeTopmostOverlay = useCallback((): boolean => {
+    if (imageFinderState.open) {
+      setImageFinderState((prev) => ({ ...prev, open: false }));
+      return true;
+    }
     if (checkoutItems) {
       setCheckoutItems(null);
       setAutoReceiptTx(null);
@@ -711,6 +727,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     }
     return false;
   }, [
+    imageFinderState.open,
     checkoutItems,
     purchaseModalState.open,
     shopSettingsOpen,
@@ -972,7 +989,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         ...item,
         cover: coverRecord
           ? coverRecord.thumbUrl || coverRecord.dataUrl
-          : item.cover,
+          : item.cover || extraImages[0].thumb || extraImages[0].src,
         images: [...item.images, ...extraImages],
         count: item.images.length + extraImages.length,
       };
@@ -1221,6 +1238,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     () => items.filter((i) => (photosByDollId.get(i.id)?.length || 0) > 0).length,
     [items, photosByDollId],
   );
+  const dollsWithoutPhotosCount = useMemo(
+    () => items.filter((i) => i.count === 0 || !i.cover).length,
+    [items],
+  );
 
   // Filtered & sorted items
   const filteredItems = useMemo(() => {
@@ -1288,6 +1309,9 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           break;
         case "with-photos":
           if (!photosByDollId.get(item.id)?.length) return false;
+          break;
+        case "without-photos":
+          if (item.count > 0 && Boolean(item.cover)) return false;
           break;
         case "missing":
           if (userState.owned[item.id]) return false;
@@ -2864,6 +2888,83 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     [supabaseConfigured, showToast],
   );
 
+  const handleOpenImageFinder = useCallback(
+    (doll: DollItem | null, defaultSaveTarget?: "user" | "catalog") => {
+      setImageFinderState({
+        open: true,
+        dollId: doll ? doll.id : null,
+        defaultSaveTarget,
+      });
+    },
+    [],
+  );
+
+  const handleSaveFinderUrlsToCatalog = useCallback(
+    async (
+      dollId: string,
+      newImages: ImageFinderCatalogImageInput[],
+      options: { setAsCover: boolean },
+    ): Promise<boolean> => {
+      const currentItem = itemById.get(dollId);
+      const targetId = currentItem?.variantGroupId || dollId;
+      const baseItem = baseCatalogItems.find((b) => b.id === targetId);
+      if (!baseItem) {
+        showToast("Solo se pueden añadir URLs globales a piezas del catálogo");
+        return false;
+      }
+
+      const existingOv = overrides[targetId];
+      const existingExtra = existingOv?.extraImages || [];
+      const seenSrcs = new Set([
+        ...baseItem.images.map((img) => img.src),
+        ...existingExtra.map((img) => img.src),
+      ]);
+
+      const appended = newImages
+        .filter((img) => Boolean(img.src) && !seenSrcs.has(img.src))
+        .map((img) => ({
+          src: img.src,
+          thumb: img.thumb || toSmartThumbUrl(img.src),
+          name: img.name,
+          provider: img.provider || inferImageProvider(img.src),
+        }));
+
+      const mergedExtras = [...existingExtra, ...appended];
+      const firstChosen = newImages[0];
+      const shouldSetCover =
+        options.setAsCover || (!existingOv?.coverOverride && !baseItem.cover);
+      const nextCoverOverride =
+        shouldSetCover && firstChosen
+          ? firstChosen.thumb || firstChosen.src
+          : existingOv?.coverOverride ?? null;
+
+      const nextRecord: CatalogOverrideRecord = {
+        dollId: targetId,
+        title: existingOv?.title ?? null,
+        brand: existingOv?.brand ?? null,
+        character: existingOv?.character ?? null,
+        line: existingOv?.line ?? null,
+        type: existingOv?.type ?? null,
+        year: existingOv?.year ?? null,
+        generation: existingOv?.generation ?? null,
+        source: existingOv?.source ?? null,
+        badges: existingOv?.badges ?? null,
+        hidden: existingOv?.hidden ?? false,
+        mergedIntoId: existingOv?.mergedIntoId ?? null,
+        mergeMode: existingOv?.mergeMode ?? null,
+        variantLabel: existingOv?.variantLabel ?? null,
+        coverOverride: nextCoverOverride,
+        extraImages: mergedExtras,
+        hiddenImageSrcs: existingOv?.hiddenImageSrcs ?? [],
+        customVariants: existingOv?.customVariants ?? [],
+        adminNotes: existingOv?.adminNotes ?? "",
+      };
+
+      return handleSaveOverride(nextRecord);
+    },
+    [itemById, baseCatalogItems, overrides, handleSaveOverride, showToast],
+  );
+
   const handleDeleteOverride = useCallback(
     async (dollId: string): Promise<boolean> => {
       if (!supabaseConfigured) {
@@ -3060,6 +3161,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         "goal-missing": "Faltan del objetivo",
         "goal-owned": "Conseguidas del objetivo",
         "with-photos": "Con mis fotos",
+        "without-photos": "Sin fotos",
         owned: "La tengo",
         displayed: "Expuestas",
         stored: "Guardadas",
@@ -3093,6 +3195,9 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const isCustomGoal = activeGoal.type === "custom";
   const activeDollItem = activeDoll
     ? itemById.get(activeDoll.id) || null
+    : null;
+  const imageFinderTargetDoll = imageFinderState.dollId
+    ? itemById.get(imageFinderState.dollId) || null
     : null;
   const compareItems = useMemo(
     () =>
@@ -3824,6 +3929,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                   userState.shop.defaultDollPrice,
                 )}
                 onOpen={handleOpenDoll}
+                onFindImages={handleOpenImageFinder}
                 onAdminEdit={handleOpenAdminForDoll}
                 onToggleOwned={toggleOwned}
                 onToggleWish={toggleWish}
@@ -3890,6 +3996,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                         userState.shop.defaultDollPrice,
                       )}
                       onOpen={handleOpenDoll}
+                      onFindImages={handleOpenImageFinder}
                       onAdminEdit={handleOpenAdminForDoll}
                       onToggleOwned={toggleOwned}
                       onToggleWish={toggleWish}
@@ -4005,9 +4112,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         wishlistMeta={
           activeDollItem ? userState.wishlistMeta[activeDollItem.id] : undefined
         }
+        suspended={imageFinderState.open}
         onClose={() => setActiveDoll(null)}
         onOpenDoll={(dollId) => handleOpenDoll(dollId, 0)}
         onAdminEdit={handleOpenAdminForDoll}
+        onOpenImageFinder={handleOpenImageFinder}
         onStepDoll={handleStepDoll}
         onToggleOwned={toggleOwned}
         onToggleWish={toggleWish}
@@ -4056,6 +4165,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onCreateCustomDoll={handleCreateCustomDoll}
         onDeletePhoto={handleDeleteUserPhoto}
         onOpenDollPhoto={handleOpenDollByUserPhoto}
+        onOpenImageFinderForDoll={handleOpenImageFinder}
       />
 
       <GoalModal
@@ -4147,6 +4257,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         globalWishCount={globalWishCount}
         collectorCount={collectorCount}
         dollsWithUserPhotosCount={dollsWithUserPhotosCount}
+        dollsWithoutPhotosCount={dollsWithoutPhotosCount}
         shopEnabled={userState.shop.enabled}
         displayedCount={displayedOwnedCount}
         storedCount={storedOwnedCount}
@@ -4196,6 +4307,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onOpenCollections={(tab) => openCollectionsModal(tab || "library")}
         onOpenAdmin={() => handleOpenAdminForDoll(null)}
         onOpenUploadPhotos={() => setUploadModalOpen(true)}
+        onOpenImageFinder={() => handleOpenImageFinder(null)}
         onRandomItem={handleRandomPick}
         onExportBackup={() => void handleExport()}
         onTriggerImportBackup={() => importRef.current?.click()}
@@ -4288,6 +4400,23 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onClose={() => setPurchaseModalState({ open: false })}
         onSavePurchase={handleSavePurchase}
         onDeletePurchase={handleDeletePurchase}
+      />
+
+      <ImageFinderModal
+        open={imageFinderState.open}
+        targetDoll={imageFinderTargetDoll}
+        availableDolls={items}
+        isAdmin={isAdmin}
+        defaultSaveTarget={imageFinderState.defaultSaveTarget || "user"}
+        saveMode="doll"
+        onClose={() =>
+          setImageFinderState((prev) => ({ ...prev, open: false }))
+        }
+        onSelectTargetDoll={(doll) =>
+          setImageFinderState((prev) => ({ ...prev, dollId: doll.id }))
+        }
+        onImportFilesToDoll={handleUploadPhotosToDoll}
+        onSaveUrlsToCatalog={handleSaveFinderUrlsToCatalog}
       />
 
       <div className={`toast ${toastVisible ? "show" : ""}`}>{toastMsg}</div>

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { DollItem, UserPhotoRecord } from "../types";
 import { norm } from "../utils/catalog";
+import { ImageFinderModal } from "./ImageFinderModal";
 
 interface UploadPhotosModalProps {
   open: boolean;
@@ -38,6 +39,7 @@ interface UploadPhotosModalProps {
   }) => Promise<string | null>;
   onDeletePhoto: (photoId: string) => void;
   onOpenDollPhoto: (dollId: string, photoId: string) => void;
+  onOpenImageFinderForDoll?: (doll: DollItem) => void;
 }
 
 type TabKey = "attach" | "custom" | "album";
@@ -54,6 +56,7 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
   onCreateCustomDoll,
   onDeletePhoto,
   onOpenDollPhoto,
+  onOpenImageFinderForDoll,
 }) => {
   const [tab, setTab] = useState<TabKey>("attach");
 
@@ -75,6 +78,7 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
   const [customFiles, setCustomFiles] = useState<File[]>([]);
 
   const [busy, setBusy] = useState(false);
+  const [customFinderOpen, setCustomFinderOpen] = useState(false);
   const attachInputRef = useRef<HTMLInputElement | null>(null);
   const attachCameraInputRef = useRef<HTMLInputElement | null>(null);
   const customInputRef = useRef<HTMLInputElement | null>(null);
@@ -272,6 +276,17 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
                   2. Sube tus fotos{" "}
                   {selectedDoll ? `para ${selectedDoll.title}` : ""}
                 </span>
+
+                {selectedDoll && onOpenImageFinderForDoll && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ width: "100%", justifyContent: "center" }}
+                    onClick={() => onOpenImageFinderForDoll(selectedDoll)}
+                  >
+                    <Search size={14} /> Buscar fotos en Google y redes
+                  </button>
+                )}
 
                 <div className="upload-mobile-camera-row">
                   <button
@@ -513,6 +528,14 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
                 <span className="goal-section-label">
                   Fotos de tu muñeca (mínimo 1) *
                 </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ width: "100%", justifyContent: "center" }}
+                  onClick={() => setCustomFinderOpen(true)}
+                >
+                  <Search size={14} /> Buscar foto en internet
+                </button>
                 <div className="upload-mobile-camera-row">
                   <button
                     type="button"
@@ -673,6 +696,23 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
           )}
         </div>
       </div>
+
+      <ImageFinderModal
+        open={open && customFinderOpen}
+        targetDoll={null}
+        customSearchContext={{
+          title: customTitle.trim(),
+          brand: customBrand.trim() || undefined,
+          character: customChar.trim() || undefined,
+          line: customLine.trim() || undefined,
+        }}
+        saveMode="files"
+        onClose={() => setCustomFinderOpen(false)}
+        onPickFilesOnly={(files) => {
+          setCustomFiles((prev) => [...prev, ...files]);
+          setCustomFinderOpen(false);
+        }}
+      />
     </div>
   );
 };

@@ -45,6 +45,7 @@ interface FiltersSheetProps {
   globalWishCount: number;
   collectorCount: number;
   dollsWithUserPhotosCount: number;
+  dollsWithoutPhotosCount?: number;
   shopEnabled?: boolean;
   displayedCount?: number;
   storedCount?: number;
@@ -116,6 +117,7 @@ export const FiltersSheet: React.FC<FiltersSheetProps> = ({
   globalWishCount,
   collectorCount,
   dollsWithUserPhotosCount,
+  dollsWithoutPhotosCount = 0,
   shopEnabled = false,
   displayedCount = 0,
   storedCount = 0,
@@ -201,6 +203,12 @@ export const FiltersSheet: React.FC<FiltersSheetProps> = ({
       label: "📷 Con mis fotos",
       count: dollsWithUserPhotosCount,
       color: "#0284c7",
+    },
+    {
+      id: "without-photos",
+      label: "Sin fotos",
+      count: dollsWithoutPhotosCount,
+      color: "#b45309",
     },
     {
       id: "goal-all",

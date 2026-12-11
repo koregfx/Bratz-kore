@@ -12,11 +12,13 @@ import {
   ExternalLink,
   Eye,
   Heart,
+  ImageOff,
   ImagePlus,
   Layers,
   Nfc,
   Package,
   Pencil,
+  Search,
   ShoppingBag,
   Star,
   Store,
@@ -56,9 +58,11 @@ interface DetailModalProps {
   defaultDollPrice?: number;
   pointsBalance?: number;
   wishlistMeta?: WishlistItemMeta;
+  suspended?: boolean;
   onClose: () => void;
   onOpenDoll?: (dollId: string) => void;
   onAdminEdit?: (dollId: string) => void;
+  onOpenImageFinder?: (item: DollItem) => void;
   onStepDoll: (delta: number) => void;
   onToggleOwned: (id: string) => void;
   onToggleWish: (id: string) => void;
@@ -105,9 +109,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   defaultDollPrice = 300,
   pointsBalance = 0,
   wishlistMeta,
+  suspended = false,
   onClose,
   onOpenDoll,
   onAdminEdit,
+  onOpenImageFinder,
   onStepDoll,
   onToggleOwned,
   onToggleWish,
@@ -140,6 +146,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const [uploading, setUploading] = useState(false);
   const [backdrop, setBackdrop] = useState<BackdropMode>(defaultBackdrop);
   const [resText, setResText] = useState("");
+  const [imgLoadError, setImgLoadError] = useState(false);
 
   useEffect(() => {
     setBackdrop(defaultBackdrop);
@@ -194,7 +201,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   }, [item, activeImages.length, photoIdx]);
 
   useEffect(() => {
-    if (!item) return;
+    if (!item || suspended) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -227,7 +234,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [item, activeImages.length, onStepDoll]);
+  }, [item, suspended, activeImages.length, onStepDoll]);
 
   useEffect(() => {
     const strip = filmstripRef.current;
@@ -242,13 +249,18 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     });
   }, [photoIdx, item]);
 
-  if (!item) return null;
-
   const safeIdx = Math.max(
     0,
     Math.min(photoIdx, Math.max(0, activeImages.length - 1)),
   );
   const currentImg = activeImages[safeIdx] || activeImages[0];
+  const currentImgSrc = currentImg?.src || "";
+
+  useEffect(() => {
+    setImgLoadError(false);
+  }, [item?.id, safeIdx, currentImgSrc]);
+
+  if (!item) return null;
   const activeVariantObj =
     selectedVariantId !== "all"
       ? item.variants?.find((v) => v.id === selectedVariantId) || null
@@ -335,7 +347,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 <X size={18} />
               </button>
               <span style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                {safeIdx + 1} / {activeImages.length}
+                {activeImages.length > 0
+                  ? `${safeIdx + 1} / ${activeImages.length}`
+                  : "Sin fotos"}
               </span>
               {currentImg?.provider && !isCurrentUserPhoto && (
                 <span className="pill pill-provider-viewer">
@@ -713,7 +727,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 <ChevronLeft size={22} />
               </button>
             )}
-            {currentImg && (
+            {currentImg && !imgLoadError ? (
               <img
                 src={currentImg.src}
                 alt={`${item.title} (${safeIdx + 1}/${activeImages.length})`}
@@ -728,6 +742,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     setResText(`${img.naturalWidth} × ${img.naturalHeight} px`);
                   }
                 }}
+                onError={() => setImgLoadError(true)}
                 onClick={() => {
                   if (Date.now() - lastTouchEndTimeRef.current < 450) {
                     return;
@@ -743,6 +758,38 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   }
                 }}
               />
+            ) : (
+              <div className="stage-empty">
+                <ImageOff size={34} />
+                <strong>
+                  {imgLoadError
+                    ? "No se pudo cargar esta imagen"
+                    : "Esta muñeca aún no tiene fotos"}
+                </strong>
+                <span>
+                  Busca imágenes en Google, redes sociales o wikis, o sube una
+                  foto propia.
+                </span>
+                <div className="stage-empty-actions">
+                  {onOpenImageFinder && (
+                    <button
+                      type="button"
+                      className="btn btn-pink btn-sm"
+                      onClick={() => onOpenImageFinder(item)}
+                    >
+                      <Search size={14} /> Buscar imágenes en Google y redes
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={uploading}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus size={14} /> Subir foto
+                  </button>
+                </div>
+              </div>
             )}
             {activeImages.length > 1 && (
               <button
@@ -836,6 +883,17 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               <ImagePlus size={20} />
               <span>{uploading ? "..." : "Subir"}</span>
             </button>
+            {onOpenImageFinder && (
+              <button
+                type="button"
+                className="filmstrip-add"
+                title="Buscar fotos en Google, redes sociales o wikis"
+                onClick={() => onOpenImageFinder(item)}
+              >
+                <Search size={20} />
+                <span>Buscar</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -949,6 +1007,15 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               </div>
             </div>
             <div className="detail-upload-actions">
+              {onOpenImageFinder && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onOpenImageFinder(item)}
+                >
+                  <Search size={14} /> Buscar online
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm mobile-camera-btn"
