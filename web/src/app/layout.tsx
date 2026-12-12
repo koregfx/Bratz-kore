@@ -1,10 +1,24 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, IBM_Plex_Mono, Newsreader } from "next/font/google";
+import {
+  Bricolage_Grotesque,
+  Chakra_Petch,
+  Cinzel,
+  Cormorant_Garamond,
+  DM_Sans,
+  Fraunces,
+  Fredoka,
+  IBM_Plex_Mono,
+  JetBrains_Mono,
+  Newsreader,
+  Quicksand,
+  Space_Grotesk,
+} from "next/font/google";
 import "./globals.css";
 
 const newsreader = Newsreader({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
   variable: "--font-newsreader",
 });
 
@@ -19,6 +33,95 @@ const ibmMono = IBM_Plex_Mono({
   weight: ["400", "500", "600"],
   variable: "--font-ibm-mono",
 });
+
+const fredoka = Fredoka({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  preload: false,
+  display: "swap",
+  variable: "--font-fredoka",
+});
+
+const quicksand = Quicksand({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  preload: false,
+  display: "swap",
+  variable: "--font-quicksand",
+});
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  preload: false,
+  display: "swap",
+  variable: "--font-bricolage",
+});
+
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  preload: false,
+  display: "swap",
+  variable: "--font-fraunces",
+});
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  preload: false,
+  display: "swap",
+  variable: "--font-space-grotesk",
+});
+
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  style: ["normal", "italic"],
+  preload: false,
+  display: "swap",
+  variable: "--font-cormorant",
+});
+
+const cinzel = Cinzel({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  preload: false,
+  display: "swap",
+  variable: "--font-cinzel",
+});
+
+const chakraPetch = Chakra_Petch({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  preload: false,
+  display: "swap",
+  variable: "--font-chakra-petch",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  preload: false,
+  display: "swap",
+  variable: "--font-jetbrains-mono",
+});
+
+const FONT_VARIABLES = [
+  newsreader.variable,
+  dmSans.variable,
+  ibmMono.variable,
+  fredoka.variable,
+  quicksand.variable,
+  bricolage.variable,
+  fraunces.variable,
+  spaceGrotesk.variable,
+  cormorant.variable,
+  cinzel.variable,
+  chakraPetch.variable,
+  jetbrainsMono.variable,
+].join(" ");
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -69,7 +172,7 @@ export default function RootLayout({
     <html
       lang="es"
       suppressHydrationWarning
-      className={`${newsreader.variable} ${dmSans.variable} ${ibmMono.variable}`}
+      className={FONT_VARIABLES}
     >
       <head>
         <script

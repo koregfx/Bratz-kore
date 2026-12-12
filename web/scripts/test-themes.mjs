@@ -51,12 +51,15 @@ test.after(() => {
   fs.rmSync(outDir, { recursive: true, force: true });
 });
 
-test("APP_THEMES provides 10 unique themes (7 light, 3 dark) with valid hex palettes", () => {
+test("APP_THEMES provides 10 unique themes (7 light, 3 dark) with valid hex palettes and distinct personality tokens", () => {
   assert.equal(themesMod.APP_THEMES.length, 10);
   assert.equal(themesMod.LIGHT_THEMES.length, 7);
   assert.equal(themesMod.DARK_THEMES.length, 3);
 
   const ids = new Set();
+  const fonts = new Set();
+  const radii = new Set();
+  const borders = new Set();
   const hexRx = /^#[0-9a-f]{6}$/i;
   for (const t of themesMod.APP_THEMES) {
     assert.ok(!ids.has(t.id), `Duplicate theme id: ${t.id}`);
@@ -64,12 +67,44 @@ test("APP_THEMES provides 10 unique themes (7 light, 3 dark) with valid hex pale
     assert.ok(t.name.length > 0);
     assert.ok(t.shortName.length > 0);
     assert.ok(t.tagline.length > 0);
+    assert.ok(t.styleLabel.length > 0, `Missing styleLabel for ${t.id}`);
+    assert.ok(t.fontLabel.length > 0, `Missing fontLabel for ${t.id}`);
+    assert.ok(t.previewFont.length > 0, `Missing previewFont for ${t.id}`);
+    assert.ok(t.previewRadius.length > 0, `Missing previewRadius for ${t.id}`);
+    assert.ok(t.previewPillRadius.length > 0, `Missing previewPillRadius for ${t.id}`);
+    assert.ok(t.previewBorder.length > 0, `Missing previewBorder for ${t.id}`);
+    assert.ok(t.previewShadow.length > 0, `Missing previewShadow for ${t.id}`);
+    fonts.add(t.previewFont);
+    radii.add(t.previewRadius);
+    borders.add(t.previewBorder);
     assert.match(t.bgPage, hexRx);
     assert.match(t.bgSurface, hexRx);
     assert.match(t.bgCard, hexRx);
     assert.match(t.ink, hexRx);
     assert.match(t.accent, hexRx);
     assert.match(t.accentSoft, hexRx);
+  }
+
+  assert.ok(fonts.size >= 6, `Expected at least 6 unique preview fonts, got ${fonts.size}`);
+  assert.ok(radii.size >= 5, `Expected at least 5 unique preview radii, got ${radii.size}`);
+  assert.ok(borders.size >= 3, `Expected at least 3 unique preview border styles, got ${borders.size}`);
+});
+
+test("globals.css defines all 10 theme blocks and structural personality tokens", () => {
+  const css = fs.readFileSync(path.join(webDir, "src/app/globals.css"), "utf8");
+  for (const t of themesMod.APP_THEMES) {
+    assert.ok(
+      css.includes(`[data-theme="${t.id}"]`),
+      `Missing [data-theme="${t.id}"] selector in globals.css`,
+    );
+  }
+  for (const token of [
+    "--border-w",
+    "--radius-btn",
+    "--card-title-font",
+    "--page-bg-image",
+  ]) {
+    assert.ok(css.includes(token), `Missing CSS token ${token} in globals.css`);
   }
 });
 

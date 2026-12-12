@@ -58,7 +58,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
                   key={t.id}
                   type="button"
                   aria-pressed={active}
-                  title={`${t.name} — ${t.tagline}`}
+                  title={`${t.name} (${t.fontLabel}) — ${t.tagline}`}
                   className={`theme-preview-card ${active ? "active" : ""}`}
                   style={
                     {
@@ -66,6 +66,11 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
                       "--t-card": t.bgCard,
                       "--t-ink": t.ink,
                       "--t-accent": t.accent,
+                      "--t-font": t.previewFont,
+                      "--t-radius": t.previewRadius,
+                      "--t-pill-radius": t.previewPillRadius,
+                      "--t-border": t.previewBorder,
+                      "--t-shadow": t.previewShadow,
                     } as React.CSSProperties
                   }
                   onClick={() => onSelect(t.id)}
@@ -74,7 +79,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
                     <div className="theme-mini-header">
                       <span className="theme-mini-dots">
                         <span className="theme-mini-dot is-accent" />
-                        <span className="theme-mini-dot" />
+                        <span className="theme-mini-aa">Aa</span>
                       </span>
                       <span className="theme-mini-pill" />
                     </div>
@@ -99,7 +104,10 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
                         </span>
                       )}
                     </div>
-                    {!compact && <span>{t.tagline}</span>}
+                    <span className="theme-style-chip">{t.styleLabel}</span>
+                    {!compact && (
+                      <span className="theme-preview-tagline">{t.tagline}</span>
+                    )}
                   </div>
                 </button>
               );
