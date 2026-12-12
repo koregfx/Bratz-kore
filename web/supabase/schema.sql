@@ -54,6 +54,12 @@ create table if not exists public.user_doll_states (
     check (wish_target_price is null or wish_target_price >= 0),
   wish_link text not null default '',
   wish_added_at timestamptz,
+  last_shop_purchased_at timestamptz,
+  last_shop_returned_at timestamptz,
+  shop_purchase_count integer not null default 0
+    check (shop_purchase_count >= 0),
+  shop_return_count integer not null default 0
+    check (shop_return_count >= 0),
   updated_at timestamptz not null default now(),
   primary key (user_id, doll_id)
 );
@@ -64,7 +70,11 @@ alter table public.user_doll_states
   add column if not exists wish_priority text not null default 'medium',
   add column if not exists wish_target_price numeric(10, 2),
   add column if not exists wish_link text not null default '',
-  add column if not exists wish_added_at timestamptz;
+  add column if not exists wish_added_at timestamptz,
+  add column if not exists last_shop_purchased_at timestamptz,
+  add column if not exists last_shop_returned_at timestamptz,
+  add column if not exists shop_purchase_count integer not null default 0,
+  add column if not exists shop_return_count integer not null default 0;
 
 do $$
 begin
@@ -107,6 +117,26 @@ begin
       add constraint user_doll_states_wish_target_price_check
       check (wish_target_price is null or wish_target_price >= 0);
   end if;
+
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'user_doll_states_shop_purchase_count_check'
+  ) then
+    alter table public.user_doll_states
+      add constraint user_doll_states_shop_purchase_count_check
+      check (shop_purchase_count >= 0);
+  end if;
+
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'user_doll_states_shop_return_count_check'
+  ) then
+    alter table public.user_doll_states
+      add constraint user_doll_states_shop_return_count_check
+      check (shop_return_count >= 0);
+  end if;
 end $$;
 
 create index if not exists idx_user_doll_states_user
@@ -128,8 +158,12 @@ create table if not exists public.user_shop_states (
   accept_non_ndef_tap boolean not null default true,
   sound_enabled boolean not null default true,
   transactions jsonb not null default '[]'::jsonb,
+  rotation_log jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now()
 );
+
+alter table public.user_shop_states
+  add column if not exists rotation_log jsonb not null default '[]'::jsonb;
 
 -- 2c. Registro de compras mensuales reales
 create table if not exists public.user_purchases (

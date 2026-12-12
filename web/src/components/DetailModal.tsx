@@ -7,6 +7,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Copy,
   Crown,
   ExternalLink,
@@ -18,6 +19,7 @@ import {
   Nfc,
   Package,
   Pencil,
+  RotateCcw,
   Search,
   ShoppingBag,
   Star,
@@ -31,13 +33,19 @@ import type {
   CollectionGoal,
   DisplayStatus,
   DollItem,
+  DollRotationStats,
   WishlistItemMeta,
   WishlistPriority,
 } from "../types";
 import { getExternalLinkLabel } from "../utils/catalog";
 import { triggerLightHaptic } from "../utils/haptics";
 import { getProviderShortLabel } from "../utils/overrides";
-import { formatPoints } from "../utils/shop";
+import {
+  computeStorageWaitInfo,
+  formatPoints,
+  formatShortDateEs,
+  formatStorageWaitLabel,
+} from "../utils/shop";
 
 interface DetailModalProps {
   item: DollItem | null;
@@ -57,6 +65,7 @@ interface DetailModalProps {
   shopPrice?: number;
   defaultDollPrice?: number;
   pointsBalance?: number;
+  rotationStats?: DollRotationStats;
   wishlistMeta?: WishlistItemMeta;
   suspended?: boolean;
   onClose: () => void;
@@ -73,6 +82,7 @@ interface DetailModalProps {
   onChangeDisplayStatus?: (dollId: string, status: DisplayStatus) => void;
   onChangeShopPrice?: (dollId: string, price: number | null) => void;
   onBuyInShop?: (dollId: string) => void;
+  onReturnToStorage?: (dollId: string) => void;
   onUpdateWishlistMeta?: (dollId: string, patch: Partial<WishlistItemMeta>) => void;
   onMarkAcquiredWithPurchase?: (doll: DollItem) => void;
   onUploadPhotos: (
@@ -108,6 +118,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   shopPrice,
   defaultDollPrice = 300,
   pointsBalance = 0,
+  rotationStats,
   wishlistMeta,
   suspended = false,
   onClose,
@@ -124,6 +135,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   onChangeDisplayStatus,
   onChangeShopPrice,
   onBuyInShop,
+  onReturnToStorage,
   onUpdateWishlistMeta,
   onMarkAcquiredWithPurchase,
   onUploadPhotos,
@@ -1105,6 +1117,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 <div className="segmented">
                   <button
                     type="button"
+                    title="Cambio manual silencioso (no registra fecha de rotación)"
                     className={displayStatus === "displayed" ? "active" : ""}
                     onClick={() => onChangeDisplayStatus?.(item.id, "displayed")}
                   >
@@ -1112,6 +1125,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    title="Cambio manual silencioso (no registra fecha de rotación)"
                     className={displayStatus === "stored" ? "active" : ""}
                     onClick={() => onChangeDisplayStatus?.(item.id, "stored")}
                   >
@@ -1147,7 +1161,41 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 </div>
               </div>
 
-              {displayStatus === "stored" && (() => {
+              {(() => {
+                const waitInfo = computeStorageWaitInfo(
+                  item.id,
+                  rotationStats ? { [item.id]: rotationStats } : {},
+                );
+                return (
+                  <div className="detail-rotation-meta">
+                    {displayStatus === "stored" && (
+                      <span
+                        className={`shop-wait-badge ${
+                          waitInfo.referenceSource === "never"
+                            ? "is-never"
+                            : "is-waiting"
+                        }`}
+                      >
+                        <Clock size={10} /> {formatStorageWaitLabel(waitInfo)}
+                      </span>
+                    )}
+                    <span>
+                      Última compra:{" "}
+                      {waitInfo.lastPurchasedAt
+                        ? `${formatShortDateEs(waitInfo.lastPurchasedAt)} (${waitInfo.purchaseCount}×)`
+                        : "Sin compras registradas"}
+                    </span>
+                    <span>
+                      Última devolución:{" "}
+                      {waitInfo.lastReturnedAt
+                        ? `${formatShortDateEs(waitInfo.lastReturnedAt)} (${waitInfo.returnCount}×)`
+                        : "Sin devoluciones registradas"}
+                    </span>
+                  </div>
+                );
+              })()}
+
+              {displayStatus === "stored" ? (() => {
                 const effectivePrice =
                   typeof shopPrice === "number" ? shopPrice : defaultDollPrice;
                 const canAfford = pointsBalance >= effectivePrice;
@@ -1165,7 +1213,16 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       : `Te faltan ${formatPoints(effectivePrice - pointsBalance)}`}
                   </button>
                 );
-              })()}
+              })() : onReturnToStorage ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ width: "100%", justifyContent: "center" }}
+                  onClick={() => onReturnToStorage(item.id)}
+                >
+                  <RotateCcw size={14} /> Devolver al almacén (registrar fecha)
+                </button>
+              ) : null}
             </div>
           )}
 

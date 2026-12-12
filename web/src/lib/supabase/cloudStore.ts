@@ -3,6 +3,7 @@ import type {
   CollectionGoal,
   CustomDollRecord,
   DisplayStatus,
+  DollRotationStats,
   GoalType,
   MonthlyPurchaseRecord,
   OwnShopState,
@@ -22,7 +23,11 @@ import {
   sanitizePurchasesList,
   sanitizeWishlistMetaEntry,
 } from "@/utils/purchases";
-import { createDefaultShopState, sanitizeShopState } from "@/utils/shop";
+import {
+  createDefaultShopState,
+  sanitizeDollRotationEntry,
+  sanitizeShopState,
+} from "@/utils/shop";
 import type { Database, Json } from "./database.types";
 
 const PHOTO_BUCKET = "user-doll-photos";
@@ -67,6 +72,11 @@ function isMissingExtendedSchemaError(
     msg.includes("wish_added_at") ||
     msg.includes("monthly_budget") ||
     msg.includes("user_purchases") ||
+    msg.includes("last_shop_purchased_at") ||
+    msg.includes("last_shop_returned_at") ||
+    msg.includes("shop_purchase_count") ||
+    msg.includes("shop_return_count") ||
+    msg.includes("rotation_log") ||
     msg.includes("schema cache")
   );
 }
@@ -156,13 +166,13 @@ export async function loadCloudWorkspace(
     supabase
       .from("user_doll_states")
       .select(
-        "doll_id, owned, wish, fav, note, custom_cover_photo_id, display_status, shop_price, wish_priority, wish_target_price, wish_link, wish_added_at",
+        "doll_id, owned, wish, fav, note, custom_cover_photo_id, display_status, shop_price, wish_priority, wish_target_price, wish_link, wish_added_at, last_shop_purchased_at, last_shop_returned_at, shop_purchase_count, shop_return_count",
       )
       .eq("user_id", userId),
     supabase
       .from("user_shop_states")
       .select(
-        "enabled, shop_name, points_balance, daily_points, default_doll_price, last_daily_claim_date, streak_days, linked_card, require_linked_card, require_physical_rfid, accept_non_ndef_tap, sound_enabled, transactions",
+        "enabled, shop_name, points_balance, daily_points, default_doll_price, last_daily_claim_date, streak_days, linked_card, require_linked_card, require_physical_rfid, accept_non_ndef_tap, sound_enabled, transactions, rotation_log",
       )
       .eq("user_id", userId)
       .maybeSingle(),
@@ -217,29 +227,45 @@ export async function loadCloudWorkspace(
     wish_target_price?: number | null;
     wish_link?: string;
     wish_added_at?: string | null;
+    last_shop_purchased_at?: string | null;
+    last_shop_returned_at?: string | null;
+    shop_purchase_count?: number;
+    shop_return_count?: number;
   }[] = [];
 
   if (statesRes.error) {
     if (isMissingExtendedSchemaError(statesRes.error)) {
-      const shopFallback = await supabase
+      const preRotationFallback = await supabase
         .from("user_doll_states")
         .select(
-          "doll_id, owned, wish, fav, note, custom_cover_photo_id, display_status, shop_price",
+          "doll_id, owned, wish, fav, note, custom_cover_photo_id, display_status, shop_price, wish_priority, wish_target_price, wish_link, wish_added_at",
         )
         .eq("user_id", userId);
-      if (!shopFallback.error) {
-        dollStateRows = shopFallback.data || [];
-      } else if (isMissingExtendedSchemaError(shopFallback.error)) {
-        const legacyStates = await supabase
+      if (!preRotationFallback.error) {
+        dollStateRows = preRotationFallback.data || [];
+      } else if (isMissingExtendedSchemaError(preRotationFallback.error)) {
+        const shopFallback = await supabase
           .from("user_doll_states")
-          .select("doll_id, owned, wish, fav, note, custom_cover_photo_id")
+          .select(
+            "doll_id, owned, wish, fav, note, custom_cover_photo_id, display_status, shop_price",
+          )
           .eq("user_id", userId);
-        if (legacyStates.error) {
-          return { ok: false, error: legacyStates.error.message };
+        if (!shopFallback.error) {
+          dollStateRows = shopFallback.data || [];
+        } else if (isMissingExtendedSchemaError(shopFallback.error)) {
+          const legacyStates = await supabase
+            .from("user_doll_states")
+            .select("doll_id, owned, wish, fav, note, custom_cover_photo_id")
+            .eq("user_id", userId);
+          if (legacyStates.error) {
+            return { ok: false, error: legacyStates.error.message };
+          }
+          dollStateRows = legacyStates.data || [];
+        } else {
+          return { ok: false, error: shopFallback.error.message };
         }
-        dollStateRows = legacyStates.data || [];
       } else {
-        return { ok: false, error: shopFallback.error.message };
+        return { ok: false, error: preRotationFallback.error.message };
       }
     } else {
       return { ok: false, error: statesRes.error.message };
@@ -251,7 +277,28 @@ export async function loadCloudWorkspace(
   let shopRow: Database["public"]["Tables"]["user_shop_states"]["Row"] | null =
     null;
   if (shopRes.error) {
-    if (!isMissingExtendedSchemaError(shopRes.error)) {
+    if (isMissingExtendedSchemaError(shopRes.error)) {
+      const legacyShopRes = await supabase
+        .from("user_shop_states")
+        .select(
+          "enabled, shop_name, points_balance, daily_points, default_doll_price, last_daily_claim_date, streak_days, linked_card, require_linked_card, require_physical_rfid, accept_non_ndef_tap, sound_enabled, transactions",
+        )
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!legacyShopRes.error && legacyShopRes.data) {
+        shopRow = {
+          ...legacyShopRes.data,
+          rotation_log: [],
+          user_id: userId,
+          updated_at: new Date().toISOString(),
+        };
+      } else if (
+        legacyShopRes.error &&
+        !isMissingExtendedSchemaError(legacyShopRes.error)
+      ) {
+        return { ok: false, error: legacyShopRes.error.message };
+      }
+    } else {
       return { ok: false, error: shopRes.error.message };
     }
   } else if (shopRes.data) {
@@ -299,6 +346,7 @@ export async function loadCloudWorkspace(
   const customCovers: Record<string, string> = {};
   const displayStatus: Record<string, DisplayStatus> = {};
   const shopPrices: Record<string, number> = {};
+  const dollRotation: Record<string, DollRotationStats> = {};
   const wishlistMeta: Record<string, WishlistItemMeta> = {};
 
   for (const row of dollStateRows) {
@@ -318,6 +366,15 @@ export async function loadCloudWorkspace(
       row.shop_price >= 0
     ) {
       shopPrices[row.doll_id] = Math.round(row.shop_price);
+    }
+    const rotEntry = sanitizeDollRotationEntry({
+      lastPurchasedAt: row.last_shop_purchased_at,
+      lastReturnedAt: row.last_shop_returned_at,
+      purchaseCount: row.shop_purchase_count,
+      returnCount: row.shop_return_count,
+    });
+    if (rotEntry) {
+      dollRotation[row.doll_id] = rotEntry;
     }
     const metaEntry = sanitizeWishlistMetaEntry({
       priority: row.wish_priority,
@@ -351,6 +408,7 @@ export async function loadCloudWorkspace(
         acceptNonNdefTap: shopRow.accept_non_ndef_tap,
         soundEnabled: shopRow.sound_enabled,
         transactions: shopRow.transactions,
+        rotationLog: shopRow.rotation_log,
       })
     : createDefaultShopState();
 
@@ -431,6 +489,7 @@ export async function loadCloudWorkspace(
         (shop.enabled ||
           shop.pointsBalance > 0 ||
           shop.transactions.length > 0 ||
+          shop.rotationLog.length > 0 ||
           shop.linkedCard),
     );
 
@@ -449,6 +508,7 @@ export async function loadCloudWorkspace(
         customDolls,
         displayStatus,
         shopPrices,
+        dollRotation,
         shop,
         wishlistMeta,
         purchases,
@@ -493,6 +553,18 @@ function buildDollStateRow(
     Boolean(wishLink) ||
     Boolean(wishAddedAt);
 
+  const rot = state.dollRotation[dollId];
+  const lastShopPurchasedAt = rot?.lastPurchasedAt ?? null;
+  const lastShopReturnedAt = rot?.lastReturnedAt ?? null;
+  const shopPurchaseCount = Math.max(0, Math.round(rot?.purchaseCount ?? 0));
+  const shopReturnCount = Math.max(0, Math.round(rot?.returnCount ?? 0));
+  const hasRotation = Boolean(
+    lastShopPurchasedAt ||
+      lastShopReturnedAt ||
+      shopPurchaseCount > 0 ||
+      shopReturnCount > 0,
+  );
+
   const isEmpty =
     !owned &&
     !wish &&
@@ -501,11 +573,31 @@ function buildDollStateRow(
     !customCover &&
     displayStatus === "displayed" &&
     shopPrice === null &&
-    !hasWishMeta;
+    !hasWishMeta &&
+    !hasRotation;
 
   return {
     isEmpty,
     row: {
+      user_id: userId,
+      doll_id: dollId,
+      owned,
+      wish,
+      fav,
+      note,
+      custom_cover_photo_id: customCover,
+      display_status: displayStatus,
+      shop_price: shopPrice,
+      wish_priority: wishPriority,
+      wish_target_price: wishTargetPrice,
+      wish_link: wishLink,
+      wish_added_at: wishAddedAt,
+      last_shop_purchased_at: lastShopPurchasedAt,
+      last_shop_returned_at: lastShopReturnedAt,
+      shop_purchase_count: shopPurchaseCount,
+      shop_return_count: shopReturnCount,
+    },
+    withoutRotationRow: {
       user_id: userId,
       doll_id: dollId,
       owned,
@@ -567,18 +659,25 @@ export async function upsertDollStateInCloud(
 
   if (error) {
     if (isMissingExtendedSchemaError(error)) {
-      const shopFallback = await supabase
+      const noRotFallback = await supabase
         .from("user_doll_states")
-        .upsert(built.shopOnlyRow, { onConflict: "user_id,doll_id" });
-      if (!shopFallback.error) return { ok: true, data: undefined };
-      if (isMissingExtendedSchemaError(shopFallback.error)) {
-        const legacy = await supabase
+        .upsert(built.withoutRotationRow, { onConflict: "user_id,doll_id" });
+      if (!noRotFallback.error) return { ok: true, data: undefined };
+      if (isMissingExtendedSchemaError(noRotFallback.error)) {
+        const shopFallback = await supabase
           .from("user_doll_states")
-          .upsert(built.legacyRow, { onConflict: "user_id,doll_id" });
-        if (legacy.error) return { ok: false, error: legacy.error.message };
-        return { ok: true, data: undefined };
+          .upsert(built.shopOnlyRow, { onConflict: "user_id,doll_id" });
+        if (!shopFallback.error) return { ok: true, data: undefined };
+        if (isMissingExtendedSchemaError(shopFallback.error)) {
+          const legacy = await supabase
+            .from("user_doll_states")
+            .upsert(built.legacyRow, { onConflict: "user_id,doll_id" });
+          if (legacy.error) return { ok: false, error: legacy.error.message };
+          return { ok: true, data: undefined };
+        }
+        return { ok: false, error: shopFallback.error.message };
       }
-      return { ok: false, error: shopFallback.error.message };
+      return { ok: false, error: noRotFallback.error.message };
     }
     return { ok: false, error: error.message };
   }
@@ -595,6 +694,9 @@ export async function upsertDollStatesBatchInCloud(
   if (!uniqueIds.length) return { ok: true, data: undefined };
 
   const upsertRows: ReturnType<typeof buildDollStateRow>["row"][] = [];
+  const withoutRotationRows: ReturnType<
+    typeof buildDollStateRow
+  >["withoutRotationRow"][] = [];
   const shopOnlyRows: ReturnType<typeof buildDollStateRow>["shopOnlyRow"][] = [];
   const legacyUpsertRows: ReturnType<typeof buildDollStateRow>["legacyRow"][] =
     [];
@@ -606,6 +708,7 @@ export async function upsertDollStatesBatchInCloud(
       deleteIds.push(id);
     } else {
       upsertRows.push(built.row);
+      withoutRotationRows.push(built.withoutRotationRow);
       shopOnlyRows.push(built.shopOnlyRow);
       legacyUpsertRows.push(built.legacyRow);
     }
@@ -618,21 +721,31 @@ export async function upsertDollStatesBatchInCloud(
       .upsert(chunk, { onConflict: "user_id,doll_id" });
     if (error) {
       if (isMissingExtendedSchemaError(error)) {
-        const shopChunk = shopOnlyRows.slice(i, i + 200);
-        const shopRes = await supabase
+        const noRotChunk = withoutRotationRows.slice(i, i + 200);
+        const noRotRes = await supabase
           .from("user_doll_states")
-          .upsert(shopChunk, { onConflict: "user_id,doll_id" });
-        if (shopRes.error) {
-          if (isMissingExtendedSchemaError(shopRes.error)) {
-            const legacyChunk = legacyUpsertRows.slice(i, i + 200);
-            const legacyRes = await supabase
+          .upsert(noRotChunk, { onConflict: "user_id,doll_id" });
+        if (noRotRes.error) {
+          if (isMissingExtendedSchemaError(noRotRes.error)) {
+            const shopChunk = shopOnlyRows.slice(i, i + 200);
+            const shopRes = await supabase
               .from("user_doll_states")
-              .upsert(legacyChunk, { onConflict: "user_id,doll_id" });
-            if (legacyRes.error) {
-              return { ok: false, error: legacyRes.error.message };
+              .upsert(shopChunk, { onConflict: "user_id,doll_id" });
+            if (shopRes.error) {
+              if (isMissingExtendedSchemaError(shopRes.error)) {
+                const legacyChunk = legacyUpsertRows.slice(i, i + 200);
+                const legacyRes = await supabase
+                  .from("user_doll_states")
+                  .upsert(legacyChunk, { onConflict: "user_id,doll_id" });
+                if (legacyRes.error) {
+                  return { ok: false, error: legacyRes.error.message };
+                }
+              } else {
+                return { ok: false, error: shopRes.error.message };
+              }
             }
           } else {
-            return { ok: false, error: shopRes.error.message };
+            return { ok: false, error: noRotRes.error.message };
           }
         }
       } else {
@@ -660,29 +773,40 @@ export async function upsertShopStateInCloud(
   shop: OwnShopState,
 ): Promise<CloudResult> {
   const clean = sanitizeShopState(shop);
+  const basePayload = {
+    user_id: userId,
+    enabled: clean.enabled,
+    shop_name: clean.shopName,
+    points_balance: clean.pointsBalance,
+    daily_points: clean.dailyPoints,
+    default_doll_price: clean.defaultDollPrice,
+    last_daily_claim_date: clean.lastDailyClaimDate,
+    streak_days: clean.streakDays,
+    linked_card: (clean.linkedCard as unknown as Json) ?? null,
+    require_linked_card: clean.requireLinkedCard,
+    require_physical_rfid: clean.requirePhysicalRfid,
+    accept_non_ndef_tap: clean.acceptNonNdefTap,
+    sound_enabled: clean.soundEnabled,
+    transactions: clean.transactions as unknown as NonNullable<Json>,
+  };
+
   const { error } = await supabase.from("user_shop_states").upsert(
     {
-      user_id: userId,
-      enabled: clean.enabled,
-      shop_name: clean.shopName,
-      points_balance: clean.pointsBalance,
-      daily_points: clean.dailyPoints,
-      default_doll_price: clean.defaultDollPrice,
-      last_daily_claim_date: clean.lastDailyClaimDate,
-      streak_days: clean.streakDays,
-      linked_card: (clean.linkedCard as unknown as Json) ?? null,
-      require_linked_card: clean.requireLinkedCard,
-      require_physical_rfid: clean.requirePhysicalRfid,
-      accept_non_ndef_tap: clean.acceptNonNdefTap,
-      sound_enabled: clean.soundEnabled,
-      transactions: clean.transactions as unknown as NonNullable<Json>,
+      ...basePayload,
+      rotation_log: clean.rotationLog as unknown as NonNullable<Json>,
     },
     { onConflict: "user_id" },
   );
 
   if (error) {
     if (isMissingExtendedSchemaError(error)) {
-      return { ok: true, data: undefined };
+      const legacyShop = await supabase
+        .from("user_shop_states")
+        .upsert(basePayload, { onConflict: "user_id" });
+      if (!legacyShop.error || isMissingExtendedSchemaError(legacyShop.error)) {
+        return { ok: true, data: undefined };
+      }
+      return { ok: false, error: legacyShop.error.message };
     }
     return { ok: false, error: error.message };
   }
@@ -988,6 +1112,7 @@ export async function pushFullStateToCloud(
     ...Object.keys(state.customCovers),
     ...Object.keys(state.displayStatus),
     ...Object.keys(state.shopPrices),
+    ...Object.keys(state.dollRotation),
     ...Object.keys(state.wishlistMeta),
   ]);
 
@@ -1003,25 +1128,37 @@ export async function pushFullStateToCloud(
         .upsert(chunk, { onConflict: "user_id,doll_id" });
       if (error) {
         if (isMissingExtendedSchemaError(error)) {
-          const shopChunk = builtRows
+          const noRotChunk = builtRows
             .slice(i, i + 200)
-            .map((b) => b.shopOnlyRow);
-          const shopRes = await supabase
+            .map((b) => b.withoutRotationRow);
+          const noRotRes = await supabase
             .from("user_doll_states")
-            .upsert(shopChunk, { onConflict: "user_id,doll_id" });
-          if (shopRes.error) {
-            if (isMissingExtendedSchemaError(shopRes.error)) {
-              const legacyChunk = builtRows
+            .upsert(noRotChunk, { onConflict: "user_id,doll_id" });
+          if (noRotRes.error) {
+            if (isMissingExtendedSchemaError(noRotRes.error)) {
+              const shopChunk = builtRows
                 .slice(i, i + 200)
-                .map((b) => b.legacyRow);
-              const legacyRes = await supabase
+                .map((b) => b.shopOnlyRow);
+              const shopRes = await supabase
                 .from("user_doll_states")
-                .upsert(legacyChunk, { onConflict: "user_id,doll_id" });
-              if (legacyRes.error) {
-                return { ok: false, error: legacyRes.error.message };
+                .upsert(shopChunk, { onConflict: "user_id,doll_id" });
+              if (shopRes.error) {
+                if (isMissingExtendedSchemaError(shopRes.error)) {
+                  const legacyChunk = builtRows
+                    .slice(i, i + 200)
+                    .map((b) => b.legacyRow);
+                  const legacyRes = await supabase
+                    .from("user_doll_states")
+                    .upsert(legacyChunk, { onConflict: "user_id,doll_id" });
+                  if (legacyRes.error) {
+                    return { ok: false, error: legacyRes.error.message };
+                  }
+                } else {
+                  return { ok: false, error: shopRes.error.message };
+                }
               }
             } else {
-              return { ok: false, error: shopRes.error.message };
+              return { ok: false, error: noRotRes.error.message };
             }
           }
         } else {

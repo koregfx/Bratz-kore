@@ -19,6 +19,7 @@ import {
 import {
   createDefaultShopState,
   sanitizeDisplayStatusMap,
+  sanitizeDollRotationMap,
   sanitizeShopPricesMap,
   sanitizeShopState,
 } from "./shop";
@@ -316,6 +317,7 @@ export function parseUserState(
     customDolls: [],
     displayStatus: {},
     shopPrices: {},
+    dollRotation: {},
     shop: createDefaultShopState(),
     wishlistMeta: {},
     purchases: [],
@@ -398,6 +400,7 @@ export function parseUserState(
     customDolls,
     displayStatus: sanitizeDisplayStatusMap(obj.displayStatus),
     shopPrices: sanitizeShopPricesMap(obj.shopPrices),
+    dollRotation: sanitizeDollRotationMap(obj.dollRotation),
     shop: sanitizeShopState(obj.shop),
     wishlistMeta: sanitizeWishlistMetaMap(obj.wishlistMeta),
     purchases: sanitizePurchasesList(obj.purchases),

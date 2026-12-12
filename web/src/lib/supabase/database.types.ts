@@ -67,11 +67,11 @@ export type Database = {
                   ]
                 },"user_doll_states": {
                   Row: {
-                    "custom_cover_photo_id": string | null,"display_status": string,"doll_id": string,"fav": boolean,"note": string,"owned": boolean,"shop_price": number | null,"updated_at": string,"user_id": string,"wish": boolean,"wish_added_at": string | null,"wish_link": string,"wish_priority": string,"wish_target_price": number | null
+                    "custom_cover_photo_id": string | null,"display_status": string,"doll_id": string,"fav": boolean,"last_shop_purchased_at": string | null,"last_shop_returned_at": string | null,"note": string,"owned": boolean,"shop_price": number | null,"shop_purchase_count": number,"shop_return_count": number,"updated_at": string,"user_id": string,"wish": boolean,"wish_added_at": string | null,"wish_link": string,"wish_priority": string,"wish_target_price": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "custom_cover_photo_id"?: string | null,"display_status"?: string,"doll_id": string,"fav"?: boolean,"note"?: string,"owned"?: boolean,"shop_price"?: number | null,"updated_at"?: string,"user_id": string,"wish"?: boolean,"wish_added_at"?: string | null,"wish_link"?: string,"wish_priority"?: string,"wish_target_price"?: number | null
+                    "custom_cover_photo_id"?: string | null,"display_status"?: string,"doll_id": string,"fav"?: boolean,"last_shop_purchased_at"?: string | null,"last_shop_returned_at"?: string | null,"note"?: string,"owned"?: boolean,"shop_price"?: number | null,"shop_purchase_count"?: number,"shop_return_count"?: number,"updated_at"?: string,"user_id": string,"wish"?: boolean,"wish_added_at"?: string | null,"wish_link"?: string,"wish_priority"?: string,"wish_target_price"?: number | null
                   }
                   Update: {
                     "custom_cover_photo_id"?: string | null,"display_status"?: string,"doll_id"?: string,"fav"?: boolean,"note"?: string,"owned"?: boolean,"shop_price"?: number | null,"updated_at"?: string,"user_id"?: string,"wish"?: boolean,"wish_added_at"?: string | null,"wish_link"?: string,"wish_priority"?: string,"wish_target_price"?: number | null
@@ -93,11 +93,11 @@ export type Database = {
                   Relationships: []
                 },"user_shop_states": {
                   Row: {
-                    "accept_non_ndef_tap": boolean,"daily_points": number,"default_doll_price": number,"enabled": boolean,"last_daily_claim_date": string | null,"linked_card": Json | null,"points_balance": number,"require_linked_card": boolean,"require_physical_rfid": boolean,"shop_name": string,"sound_enabled": boolean,"streak_days": number,"transactions": NonNullable<Json>,"updated_at": string,"user_id": string
+                    "accept_non_ndef_tap": boolean,"daily_points": number,"default_doll_price": number,"enabled": boolean,"last_daily_claim_date": string | null,"linked_card": Json | null,"points_balance": number,"require_linked_card": boolean,"require_physical_rfid": boolean,"rotation_log": NonNullable<Json>,"shop_name": string,"sound_enabled": boolean,"streak_days": number,"transactions": NonNullable<Json>,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accept_non_ndef_tap"?: boolean,"daily_points"?: number,"default_doll_price"?: number,"enabled"?: boolean,"last_daily_claim_date"?: string | null,"linked_card"?: Json | null,"points_balance"?: number,"require_linked_card"?: boolean,"require_physical_rfid"?: boolean,"shop_name"?: string,"sound_enabled"?: boolean,"streak_days"?: number,"transactions"?: NonNullable<Json>,"updated_at"?: string,"user_id": string
+                    "accept_non_ndef_tap"?: boolean,"daily_points"?: number,"default_doll_price"?: number,"enabled"?: boolean,"last_daily_claim_date"?: string | null,"linked_card"?: Json | null,"points_balance"?: number,"require_linked_card"?: boolean,"require_physical_rfid"?: boolean,"rotation_log"?: NonNullable<Json>,"shop_name"?: string,"sound_enabled"?: boolean,"streak_days"?: number,"transactions"?: NonNullable<Json>,"updated_at"?: string,"user_id": string
                   }
                   Update: {
                     "accept_non_ndef_tap"?: boolean,"daily_points"?: number,"default_doll_price"?: number,"enabled"?: boolean,"last_daily_claim_date"?: string | null,"linked_card"?: Json | null,"points_balance"?: number,"require_linked_card"?: boolean,"require_physical_rfid"?: boolean,"shop_name"?: string,"sound_enabled"?: boolean,"streak_days"?: number,"transactions"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string

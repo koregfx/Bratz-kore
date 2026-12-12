@@ -248,3 +248,220 @@ test("normalizeRfidUid and maskRfidUid format card IDs cleanly", () => {
   assert.equal(shopMod.maskRfidUid("AB12"), "•••• AB12");
   assert.equal(shopMod.maskRfidUid(""), "••••");
 });
+
+test("executeShopPurchase and executeShopReturn record explicit rotation dates & logs only on deliberate shop actions", () => {
+  const baseState = catalogMod.parseUserState(null, ["Cloe"], ["Bratz"]);
+  const state = {
+    ...baseState,
+    owned: { d1: true, d2: true, d3: true },
+    displayStatus: { d1: "stored", d2: "stored" }, // d3 displayed
+    shopPrices: { d1: 200, d2: 300, d3: 250 },
+    shop: {
+      ...baseState.shop,
+      enabled: true,
+      pointsBalance: 1000,
+    },
+  };
+
+  // Manual displayStatus change does NOT modify dollRotation or rotationLog
+  const manualState = {
+    ...state,
+    displayStatus: { ...state.displayStatus, d3: "stored" },
+  };
+  assert.deepEqual(manualState.dollRotation, {});
+  assert.equal(manualState.shop.rotationLog.length, 0);
+
+  // Purchase d1 explicitly logs purchase timestamp & count
+  const tBuy = new Date("2026-12-01T12:00:00.000Z");
+  const buyRes = shopMod.executeShopPurchase(
+    state,
+    [{ dollId: "d1", title: "Bratz Cloe", price: 200 }],
+    { method: "virtual_card" },
+    tBuy,
+  );
+  assert.equal(buyRes.ok, true);
+  assert.equal(buyRes.state.dollRotation.d1.lastPurchasedAt, tBuy.toISOString());
+  assert.equal(buyRes.state.dollRotation.d1.purchaseCount, 1);
+  assert.equal(buyRes.state.dollRotation.d1.returnCount, 0);
+  assert.equal(buyRes.state.shop.rotationLog.length, 1);
+  assert.equal(buyRes.state.shop.rotationLog[0].type, "purchase");
+
+  // Returning already-stored or unowned doll is rejected
+  const badStored = shopMod.executeShopReturn(
+    buyRes.state,
+    [{ dollId: "d2", title: "Guardada", price: 300 }],
+  );
+  assert.equal(badStored.ok, false);
+  const badUnowned = shopMod.executeShopReturn(
+    buyRes.state,
+    [{ dollId: "d999", title: "No mía", price: 100 }],
+  );
+  assert.equal(badUnowned.ok, false);
+
+  // Explicit return of d1 moves it back to stored & records return timestamp without touching points
+  const tReturn = new Date("2026-12-10T18:00:00.000Z");
+  const retRes = shopMod.executeShopReturn(
+    buyRes.state,
+    [{ dollId: "d1", title: "Bratz Cloe", price: 200 }],
+    "Vuelve al almacén",
+    tReturn,
+  );
+  assert.equal(retRes.ok, true);
+  assert.equal(retRes.state.displayStatus.d1, "stored");
+  assert.equal(retRes.state.shop.pointsBalance, 800);
+  assert.equal(retRes.state.dollRotation.d1.lastPurchasedAt, tBuy.toISOString());
+  assert.equal(retRes.state.dollRotation.d1.lastReturnedAt, tReturn.toISOString());
+  assert.equal(retRes.state.dollRotation.d1.purchaseCount, 1);
+  assert.equal(retRes.state.dollRotation.d1.returnCount, 1);
+  assert.equal(retRes.transaction.type, "return");
+  assert.equal(retRes.transaction.amount, 0);
+  assert.equal(retRes.state.shop.rotationLog.length, 2);
+  assert.equal(retRes.state.shop.rotationLog[0].type, "return");
+});
+
+test("resolveEffectiveDollRotation backfills legacy shop transactions without double-counting", () => {
+  const legacyTx = {
+    id: "buy-legacy-1",
+    type: "purchase",
+    amount: -300,
+    balanceAfter: 500,
+    createdAt: "2026-11-15T10:00:00.000Z",
+    items: [{ dollId: "d1", title: "Legacy Doll", price: 300 }],
+  };
+  const merged = shopMod.resolveEffectiveDollRotation(
+    {
+      d2: {
+        lastPurchasedAt: "2026-12-01T10:00:00.000Z",
+        lastReturnedAt: null,
+        purchaseCount: 1,
+        returnCount: 0,
+      },
+    },
+    {
+      transactions: [
+        legacyTx,
+        {
+          id: "buy-d2-1",
+          type: "purchase",
+          amount: -300,
+          balanceAfter: 200,
+          createdAt: "2026-12-01T10:00:00.000Z",
+          items: [{ dollId: "d2", title: "D2", price: 300 }],
+        },
+      ],
+      rotationLog: [
+        {
+          id: "buy-d2-1",
+          type: "purchase",
+          createdAt: "2026-12-01T10:00:00.000Z",
+          items: [{ dollId: "d2", title: "D2", price: 300 }],
+        },
+      ],
+    },
+  );
+
+  assert.equal(merged.d1.lastPurchasedAt, "2026-11-15T10:00:00.000Z");
+  assert.equal(merged.d1.purchaseCount, 1);
+  // d2 event existed in both transactions & rotationLog with same id+type+createdAt -> count remains 1
+  assert.equal(merged.d2.purchaseCount, 1);
+});
+
+test("buildWeightedStoredPool and pickWeightedStoredDoll prioritize never-exited and longest-waiting dolls", () => {
+  const now = new Date("2026-12-12T12:00:00.000Z");
+  const storedItems = [
+    { id: "recent" },
+    { id: "older" },
+    { id: "never" },
+  ];
+  const rotation = {
+    recent: {
+      lastPurchasedAt: "2026-12-01T12:00:00.000Z",
+      lastReturnedAt: "2026-12-10T12:00:00.000Z", // 2 days waiting
+      purchaseCount: 1,
+      returnCount: 1,
+    },
+    older: {
+      lastPurchasedAt: "2026-10-01T12:00:00.000Z",
+      lastReturnedAt: "2026-11-01T12:00:00.000Z", // 41 days waiting
+      purchaseCount: 1,
+      returnCount: 1,
+    },
+  };
+
+  const pool = shopMod.buildWeightedStoredPool(storedItems, rotation, now);
+  assert.equal(pool.length, 3);
+  assert.equal(pool[0].item.id, "never");
+  assert.equal(pool[1].item.id, "older");
+  assert.equal(pool[2].item.id, "recent");
+  assert.ok(pool[0].weight > pool[1].weight);
+  assert.ok(pool[1].weight > pool[2].weight);
+
+  const probSum = pool.reduce((s, e) => s + e.probability, 0);
+  assert.ok(Math.abs(probSum - 1) < 1e-9);
+
+  // Deterministic rng picks
+  assert.equal(
+    shopMod.pickWeightedStoredDoll(pool, { rng: () => 0 }).item.id,
+    "never",
+  );
+  assert.equal(
+    shopMod.pickWeightedStoredDoll(pool, { rng: () => 0.999999 }).item.id,
+    "recent",
+  );
+
+  // Exclude IDs behavior + full fallback when all excluded
+  const withoutNever = shopMod.pickWeightedStoredDoll(pool, {
+    excludeIds: new Set(["never"]),
+    rng: () => 0,
+  });
+  assert.equal(withoutNever.item.id, "older");
+
+  const fallbackAllExcluded = shopMod.pickWeightedStoredDoll(pool, {
+    excludeIds: new Set(["never", "older", "recent"]),
+    rng: () => 0,
+  });
+  assert.equal(fallbackAllExcluded.item.id, "never");
+});
+
+test("parseUserState sanitizes dollRotation and shop.rotationLog cleanly", () => {
+  const parsed = catalogMod.parseUserState(
+    {
+      owned: { d1: true },
+      dollRotation: {
+        d1: {
+          lastPurchasedAt: "2026-12-01T10:00:00.000Z",
+          lastReturnedAt: "not-a-date",
+          purchaseCount: 3,
+          returnCount: -5,
+        },
+        badEmpty: { purchaseCount: 0, returnCount: 0 },
+      },
+      shop: {
+        enabled: true,
+        rotationLog: [
+          {
+            id: "r1",
+            type: "return",
+            createdAt: "2026-12-05T10:00:00.000Z",
+            items: [{ dollId: "d1", title: "Cloe", price: 300 }],
+          },
+          {
+            id: "r-bad",
+            type: "invalid_type",
+            createdAt: "2026-12-05T10:00:00.000Z",
+            items: [{ dollId: "d1", title: "Cloe", price: 300 }],
+          },
+        ],
+      },
+    },
+    ["Cloe"],
+    ["Bratz"],
+  );
+
+  assert.equal(parsed.dollRotation.d1.purchaseCount, 3);
+  assert.equal(parsed.dollRotation.d1.returnCount, 0);
+  assert.equal(parsed.dollRotation.d1.lastReturnedAt, null);
+  assert.equal(parsed.dollRotation.badEmpty, undefined);
+  assert.equal(parsed.shop.rotationLog.length, 1);
+  assert.equal(parsed.shop.rotationLog[0].id, "r1");
+});

@@ -179,6 +179,10 @@ try {
       wish_priority: "grail",
       wish_target_price: 55.5,
       wish_link: "https://example.com/bratz",
+      last_shop_purchased_at: "2026-12-01T10:00:00.000Z",
+      last_shop_returned_at: "2026-12-05T15:30:00.000Z",
+      shop_purchase_count: 2,
+      shop_return_count: 1,
     },
     { onConflict: "user_id,doll_id" },
   );
@@ -217,7 +221,16 @@ try {
         linkedAt: new Date().toISOString(),
         iosToken: "testtoken123",
       },
+      sound_enabled: true,
       transactions: [],
+      rotation_log: [
+        {
+          id: `rot-${runId}`,
+          type: "return",
+          createdAt: "2026-12-05T15:30:00.000Z",
+          items: [{ dollId, title: "Bratz Cloe Collector", price: 450 }],
+        },
+      ],
     },
     { onConflict: "user_id" },
   );
@@ -281,6 +294,10 @@ try {
   assert.equal(readState.data.shop_price, 450);
   assert.equal(readState.data.wish_priority, "grail");
   assert.equal(Number(readState.data.wish_target_price), 55.5);
+  assert.equal(readState.data.shop_purchase_count, 2);
+  assert.equal(readState.data.shop_return_count, 1);
+  assert.ok(readState.data.last_shop_purchased_at);
+  assert.ok(readState.data.last_shop_returned_at);
 
   const readPurchase = await userAClient
     .from("user_purchases")
@@ -299,6 +316,8 @@ try {
   assert.ifError(readShop.error);
   assert.equal(readShop.data.enabled, true);
   assert.equal(readShop.data.points_balance, 700);
+  assert.ok(Array.isArray(readShop.data.rotation_log));
+  assert.equal(readShop.data.rotation_log.length, 1);
   stepLog(5, "Lectura/escritura OK en user_doll_states, user_shop_states, user_purchases, user_goals, user_custom_dolls y user_photos");
 
   // 6. Aislamiento RLS entre usuarios

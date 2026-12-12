@@ -4,11 +4,14 @@ import React, { useMemo, useState } from "react";
 import {
   Camera,
   Check,
+  Clock,
   Compass,
   Coins,
+  Dices,
   Eye,
   Heart,
   Package,
+  RotateCcw,
   Search,
   Settings,
   ShoppingBag,
@@ -21,13 +24,18 @@ import type {
   CollectionDefinition,
   DisplayStatus,
   DollItem,
+  DollRotationStats,
   OwnShopState,
 } from "@/types";
 import { isCollectorItem, norm } from "@/utils/catalog";
 import {
+  compareByStorageWait,
   computeDailyClaimInfo,
+  computeStorageWaitInfo,
   DEFAULT_DOLL_PRICE,
   formatPoints,
+  formatShortDateEs,
+  formatStorageWaitLabel,
   getDollDisplayStatus,
   getEffectiveDollPrice,
 } from "@/utils/shop";
@@ -40,6 +48,7 @@ interface CollectionManagerViewProps {
   notes: Record<string, string>;
   displayStatus: Record<string, DisplayStatus>;
   shopPrices: Record<string, number>;
+  dollRotation: Record<string, DollRotationStats>;
   shop: OwnShopState;
   availableBrands: string[];
   collectionsByName: Map<string, CollectionDefinition>;
@@ -56,6 +65,8 @@ interface CollectionManagerViewProps {
   onGoToCatalog: () => void;
   onOpenUploadPhotos: () => void;
   onBuySingleInShop: (dollId: string) => void;
+  onReturnDollsToStorage: (dollIds: string[], note?: string) => void;
+  onOpenWeightedRandom: () => void;
   onOpenVisualWishlist?: () => void;
 }
 
@@ -66,7 +77,8 @@ type ManagerSort =
   | "year-desc"
   | "character"
   | "price-asc"
-  | "price-desc";
+  | "price-desc"
+  | "longest-stored";
 
 export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
   items,
@@ -76,6 +88,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
   notes,
   displayStatus,
   shopPrices,
+  dollRotation,
   shop,
   availableBrands,
   collectionsByName,
@@ -92,6 +105,8 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
   onGoToCatalog,
   onOpenUploadPhotos,
   onBuySingleInShop,
+  onReturnDollsToStorage,
+  onOpenWeightedRandom,
   onOpenVisualWishlist,
 }) => {
   const [tab, setTab] = useState<ManagerTab>("owned");
@@ -201,6 +216,11 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
               getEffectiveDollPrice(a.id, shopPrices, shop.defaultDollPrice) ||
             a.title.localeCompare(b.title, "es")
           );
+        case "longest-stored":
+          return (
+            compareByStorageWait(a.id, b.id, dollRotation) ||
+            a.title.localeCompare(b.title, "es")
+          );
         default:
           return a.title.localeCompare(b.title, "es");
       }
@@ -220,6 +240,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
     sort,
     shopPrices,
     shop.defaultDollPrice,
+    dollRotation,
   ]);
 
   const ownedInFiltered = useMemo(
@@ -334,6 +355,15 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
               >
                 <ShoppingBag size={14} /> Entrar a Mi Tienda →
               </button>
+              {stats.storedCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-cyan btn-sm"
+                  onClick={onOpenWeightedRandom}
+                >
+                  <Dices size={14} /> Aleatoria
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -435,6 +465,9 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
             <option value="character">Por personaje</option>
             {shop.enabled && <option value="price-asc">Precio: menor a mayor</option>}
             {shop.enabled && <option value="price-desc">Precio: mayor a menor</option>}
+            {shop.enabled && (
+              <option value="longest-stored">Más tiempo sin salir</option>
+            )}
           </select>
           {effectiveTab === "wish" && onOpenVisualWishlist && (
             <button
@@ -459,6 +492,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
               <button
                 type="button"
                 className="mini-btn"
+                title="Cambio manual de estado sin registrar fecha de rotación"
                 onClick={() =>
                   onBulkSetDisplayStatus(
                     ownedInFiltered.map((i) => i.id),
@@ -471,6 +505,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
               <button
                 type="button"
                 className="mini-btn"
+                title="Cambio manual de estado sin registrar fecha de rotación"
                 onClick={() =>
                   onBulkSetDisplayStatus(
                     ownedInFiltered.map((i) => i.id),
@@ -566,6 +601,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
             );
             const hasCustomPrice = typeof shopPrices[item.id] === "number";
             const noteText = (notes[item.id] || "").trim();
+            const waitInfo = computeStorageWaitInfo(item.id, dollRotation);
 
             return (
               <article
@@ -611,49 +647,84 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
                   {noteText && <p className="cm-item-note">{noteText}</p>}
 
                   {shop.enabled && isOwned && (
-                    <div className="cm-shop-row">
-                      <div className="segmented cm-status-seg">
-                        <button
-                          type="button"
-                          className={st === "displayed" ? "active" : ""}
-                          onClick={() => onSetDisplayStatus(item.id, "displayed")}
-                        >
-                          <Eye size={12} /> Expuesta
-                        </button>
-                        <button
-                          type="button"
-                          className={st === "stored" ? "active" : ""}
-                          onClick={() => onSetDisplayStatus(item.id, "stored")}
-                        >
-                          <Package size={12} /> Guardada
-                        </button>
+                    <>
+                      <div className="cm-shop-row">
+                        <div className="segmented cm-status-seg">
+                          <button
+                            type="button"
+                            title="Cambio manual silencioso (no registra fecha de rotación)"
+                            className={st === "displayed" ? "active" : ""}
+                            onClick={() => onSetDisplayStatus(item.id, "displayed")}
+                          >
+                            <Eye size={12} /> Expuesta
+                          </button>
+                          <button
+                            type="button"
+                            title="Cambio manual silencioso (no registra fecha de rotación)"
+                            className={st === "stored" ? "active" : ""}
+                            onClick={() => onSetDisplayStatus(item.id, "stored")}
+                          >
+                            <Package size={12} /> Guardada
+                          </button>
+                        </div>
+
+                        <label className="cm-price-field">
+                          <span>Precio</span>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={1000000}
+                            value={hasCustomPrice ? shopPrices[item.id] : ""}
+                            placeholder={String(shop.defaultDollPrice)}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (raw === "") {
+                                onSetShopPrice(item.id, null);
+                              } else {
+                                const parsed = Math.max(
+                                  0,
+                                  Math.min(1_000_000, Math.round(Number(raw) || 0)),
+                                );
+                                onSetShopPrice(item.id, parsed);
+                              }
+                            }}
+                          />
+                          <small>pts</small>
+                        </label>
                       </div>
 
-                      <label className="cm-price-field">
-                        <span>Precio</span>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={1000000}
-                          value={hasCustomPrice ? shopPrices[item.id] : ""}
-                          placeholder={String(shop.defaultDollPrice)}
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            if (raw === "") {
-                              onSetShopPrice(item.id, null);
-                            } else {
-                              const parsed = Math.max(
-                                0,
-                                Math.min(1_000_000, Math.round(Number(raw) || 0)),
-                              );
-                              onSetShopPrice(item.id, parsed);
-                            }
-                          }}
-                        />
-                        <small>pts</small>
-                      </label>
-                    </div>
+                      {(st === "stored" ||
+                        waitInfo.lastPurchasedAt ||
+                        waitInfo.lastReturnedAt) && (
+                        <div className="cm-rotation-meta">
+                          {st === "stored" && (
+                            <span
+                              className={`shop-wait-badge ${
+                                waitInfo.referenceSource === "never"
+                                  ? "is-never"
+                                  : "is-waiting"
+                              }`}
+                            >
+                              <Clock size={10} />{" "}
+                              {formatStorageWaitLabel(waitInfo)}
+                            </span>
+                          )}
+                          {waitInfo.lastPurchasedAt && (
+                            <span>
+                              Compra:{" "}
+                              {formatShortDateEs(waitInfo.lastPurchasedAt)}
+                            </span>
+                          )}
+                          {waitInfo.lastReturnedAt && (
+                            <span>
+                              Devolución:{" "}
+                              {formatShortDateEs(waitInfo.lastReturnedAt)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </>
                   )}
 
                   <div className="cm-item-actions">
@@ -673,6 +744,16 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
                         onClick={() => onBuySingleInShop(item.id)}
                       >
                         <ShoppingBag size={12} /> Comprar ({formatPoints(effectivePrice)})
+                      </button>
+                    )}
+                    {shop.enabled && isOwned && st === "displayed" && (
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        title="Devolver al almacén y registrar la fecha en el historial"
+                        onClick={() => onReturnDollsToStorage([item.id])}
+                      >
+                        <RotateCcw size={12} /> Devolver al almacén
                       </button>
                     )}
                     <button

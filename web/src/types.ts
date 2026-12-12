@@ -258,9 +258,24 @@ export interface ShopPurchaseItem {
   cover?: string;
 }
 
+export interface DollRotationStats {
+  lastPurchasedAt?: string | null;
+  lastReturnedAt?: string | null;
+  purchaseCount: number;
+  returnCount: number;
+}
+
+export interface ShopRotationEvent {
+  id: string;
+  type: "purchase" | "return";
+  createdAt: string;
+  items: ShopPurchaseItem[];
+  note?: string;
+}
+
 export interface ShopTransaction {
   id: string;
-  type: "purchase" | "daily_claim" | "adjustment";
+  type: "purchase" | "return" | "daily_claim" | "adjustment";
   amount: number;
   balanceAfter: number;
   createdAt: string;
@@ -285,6 +300,7 @@ export interface OwnShopState {
   acceptNonNdefTap: boolean;
   soundEnabled: boolean;
   transactions: ShopTransaction[];
+  rotationLog: ShopRotationEvent[];
 }
 
 export interface UserCollectionState {
@@ -298,6 +314,7 @@ export interface UserCollectionState {
   customDolls: CustomDollRecord[];
   displayStatus: Record<string, DisplayStatus>;
   shopPrices: Record<string, number>;
+  dollRotation: Record<string, DollRotationStats>;
   shop: OwnShopState;
   wishlistMeta: Record<string, WishlistItemMeta>;
   purchases: MonthlyPurchaseRecord[];

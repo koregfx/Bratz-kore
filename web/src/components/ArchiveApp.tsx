@@ -121,6 +121,7 @@ import {
   clearPendingRfidCheckout,
   computeDailyClaimInfo,
   executeShopPurchase,
+  executeShopReturn,
   formatPoints,
   generateCardToken,
   getDollDisplayStatus,
@@ -129,6 +130,7 @@ import {
   loadPendingRfidCheckout,
   MAX_SHOP_TRANSACTIONS,
   normalizeRfidUid,
+  resolveEffectiveDollRotation,
 } from "@/utils/shop";
 import {
   formatCurrency,
@@ -141,6 +143,7 @@ import { MonthlyPurchasesView } from "@/components/MonthlyPurchasesView";
 import { RfidCheckoutModal } from "@/components/RfidCheckoutModal";
 import { ShopSettingsModal } from "@/components/ShopSettingsModal";
 import { ShopView } from "@/components/ShopView";
+import { WeightedRandomPickerModal } from "@/components/WeightedRandomPickerModal";
 import { WishlistView } from "@/components/WishlistView";
 import { DollCard } from "@/components/DollCard";
 import { DetailModal } from "@/components/DetailModal";
@@ -265,6 +268,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [statsAccordionOpen, setStatsAccordionOpen] = useState(false);
   const [section, setSection] = useState<AppSection>("catalog");
   const [shopSettingsOpen, setShopSettingsOpen] = useState(false);
+  const [randomPickerOpen, setRandomPickerOpen] = useState(false);
   const [checkoutItems, setCheckoutItems] = useState<ShopPurchaseItem[] | null>(
     null,
   );
@@ -661,6 +665,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       filtersSheetOpen ||
       toolsSheetOpen ||
       shopSettingsOpen ||
+      randomPickerOpen ||
       checkoutItems ||
       purchaseModalState.open ||
       pwa.iosGuideOpen,
@@ -674,6 +679,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     if (checkoutItems) {
       setCheckoutItems(null);
       setAutoReceiptTx(null);
+      return true;
+    }
+    if (randomPickerOpen) {
+      setRandomPickerOpen(false);
       return true;
     }
     if (purchaseModalState.open) {
@@ -733,6 +742,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   }, [
     imageFinderState.open,
     checkoutItems,
+    randomPickerOpen,
     purchaseModalState.open,
     shopSettingsOpen,
     filtersSheetOpen,
@@ -1925,6 +1935,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       const nextCovers = { ...prev.customCovers };
       const nextDisplayStatus = { ...prev.displayStatus };
       const nextShopPrices = { ...prev.shopPrices };
+      const nextDollRotation = { ...prev.dollRotation };
       delete nextOwned[dollId];
       delete nextWish[dollId];
       delete nextFav[dollId];
@@ -1932,6 +1943,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       delete nextCovers[dollId];
       delete nextDisplayStatus[dollId];
       delete nextShopPrices[dollId];
+      delete nextDollRotation[dollId];
       const next = {
         ...prev,
         owned: nextOwned,
@@ -1941,6 +1953,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         customCovers: nextCovers,
         displayStatus: nextDisplayStatus,
         shopPrices: nextShopPrices,
+        dollRotation: nextDollRotation,
         customDolls: prev.customDolls.filter((d) => d.id !== dollId),
       };
       userStateRef.current = next;
@@ -2206,6 +2219,42 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       ]);
     },
     [itemById, showToast],
+  );
+
+  const handleReturnDollsToStorage = useCallback(
+    (dollIds: string[], note?: string) => {
+      const prev = userStateRef.current;
+      const returnItems: ShopPurchaseItem[] = [];
+      for (const id of dollIds) {
+        const item = itemById.get(id);
+        if (!item) continue;
+        returnItems.push({
+          dollId: item.id,
+          title: item.title,
+          price: getEffectiveDollPrice(
+            item.id,
+            prev.shopPrices,
+            prev.shop.defaultDollPrice,
+          ),
+          cover: item.cover,
+        });
+      }
+      const res = executeShopReturn(prev, returnItems, note);
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+      userStateRef.current = res.state;
+      setUserState(res.state);
+      syncShopState(res.state.shop);
+      syncDollStatesBatch(res.returnedIds, res.state);
+      showToast(
+        res.returnedIds.length === 1
+          ? "Muñeca devuelta al almacén (fecha registrada) 📦"
+          : `${res.returnedIds.length} muñecas devueltas al almacén (fecha registrada) 📦`,
+      );
+    },
+    [itemById, syncShopState, syncDollStatesBatch, showToast],
   );
 
   // Visual Wishlist & Monthly Purchases actions
@@ -3212,6 +3261,21 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     [compareIds, itemById],
   );
 
+  const effectiveDollRotation = useMemo(
+    () => resolveEffectiveDollRotation(userState.dollRotation, userState.shop),
+    [userState.dollRotation, userState.shop],
+  );
+
+  const storedOwnedItems = useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          Boolean(userState.owned[item.id]) &&
+          getDollDisplayStatus(item.id, userState.displayStatus) === "stored",
+      ),
+    [items, userState.owned, userState.displayStatus],
+  );
+
   const greetingName =
     preferences.displayName.trim() || (user ? user.email.split("@")[0] : "");
 
@@ -3799,6 +3863,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           notes={userState.notes}
           displayStatus={userState.displayStatus}
           shopPrices={userState.shopPrices}
+          dollRotation={effectiveDollRotation}
           shop={userState.shop}
           availableBrands={availableBrands}
           collectionsByName={collectionsByName}
@@ -3815,6 +3880,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           onGoToCatalog={() => setSection("catalog")}
           onOpenUploadPhotos={() => setUploadModalOpen(true)}
           onBuySingleInShop={handleOpenSingleShopCheckout}
+          onReturnDollsToStorage={handleReturnDollsToStorage}
+          onOpenWeightedRandom={() => setRandomPickerOpen(true)}
           onOpenVisualWishlist={() => setSection("wishlist")}
         />
       ) : section === "wishlist" ? (
@@ -3856,6 +3923,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           fav={userState.fav}
           displayStatus={userState.displayStatus}
           shopPrices={userState.shopPrices}
+          dollRotation={effectiveDollRotation}
           shop={userState.shop}
           availableBrands={availableBrands}
           cartIds={cartIds}
@@ -3876,9 +3944,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           onOpenCollectionManager={() => setSection("collection")}
           onOpenShopSettings={() => setShopSettingsOpen(true)}
           onToggleShopEnabled={handleToggleShopEnabled}
-          onReturnDollToStorage={(dollId) =>
-            handleSetDisplayStatus(dollId, "stored")
-          }
+          onReturnDollsToStorage={handleReturnDollsToStorage}
+          onOpenWeightedRandom={() => setRandomPickerOpen(true)}
         />
       ) : (
       <main className="gallery-main">
@@ -4135,6 +4202,9 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         }
         defaultDollPrice={userState.shop.defaultDollPrice}
         pointsBalance={userState.shop.pointsBalance}
+        rotationStats={
+          activeDollItem ? effectiveDollRotation[activeDollItem.id] : undefined
+        }
         wishlistMeta={
           activeDollItem ? userState.wishlistMeta[activeDollItem.id] : undefined
         }
@@ -4153,6 +4223,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onChangeDisplayStatus={handleSetDisplayStatus}
         onChangeShopPrice={handleSetShopPrice}
         onBuyInShop={handleOpenSingleShopCheckout}
+        onReturnToStorage={(dollId) => handleReturnDollsToStorage([dollId])}
         onUpdateWishlistMeta={handleUpdateWishlistMeta}
         onMarkAcquiredWithPurchase={handleOpenPurchaseForDoll}
         onUploadPhotos={handleUploadPhotosToDoll}
@@ -4416,6 +4487,29 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onClose={() => setShopSettingsOpen(false)}
         onSaveShopConfig={handleSaveShopConfig}
         onAdjustPoints={handleAdjustPoints}
+      />
+
+      <WeightedRandomPickerModal
+        open={randomPickerOpen}
+        storedItems={storedOwnedItems}
+        dollRotation={effectiveDollRotation}
+        shop={userState.shop}
+        shopPrices={userState.shopPrices}
+        cartIds={cartIds}
+        availableBrands={availableBrands}
+        onClose={() => setRandomPickerOpen(false)}
+        onOpenDoll={(dollId) => handleOpenDoll(dollId, 0)}
+        onToggleCart={(dollId) =>
+          setCartIds((prev) =>
+            prev.includes(dollId)
+              ? prev.filter((id) => id !== dollId)
+              : [...prev, dollId],
+          )
+        }
+        onCheckoutItem={(purchaseItem) => {
+          setAutoReceiptTx(null);
+          setCheckoutItems([purchaseItem]);
+        }}
       />
 
       <AddPurchaseModal
