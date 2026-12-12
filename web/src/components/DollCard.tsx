@@ -2,12 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  ArrowLeftRight,
   Camera,
   Check,
   Heart,
   ImageOff,
-  Layers,
   Pencil,
   Search,
   Star,
@@ -16,8 +14,6 @@ import {
 import type { CollectionDefinition, DisplayStatus, DollItem } from "../types";
 import { getCharColor, isCollectorItem } from "../utils/catalog";
 import { getBrandShortLabel, getCollectionAccentColor } from "../utils/collections";
-import { getProviderShortLabel } from "../utils/overrides";
-import { formatPoints } from "../utils/shop";
 
 interface DollCardProps {
   item: DollItem;
@@ -26,8 +22,7 @@ interface DollCardProps {
   isAdmin?: boolean;
   owned: boolean;
   wish: boolean;
-  fav: boolean;
-  comparing: boolean;
+  fav?: boolean;
   inActiveGoal: boolean;
   isCustomGoal: boolean;
   showGoalBadge: boolean;
@@ -35,14 +30,11 @@ interface DollCardProps {
   note: string;
   shopEnabled?: boolean;
   displayStatus?: DisplayStatus;
-  shopPrice?: number;
   onOpen: (id: string) => void;
   onFindImages?: (item: DollItem) => void;
   onAdminEdit?: (id: string) => void;
   onToggleOwned: (id: string) => void;
   onToggleWish: (id: string) => void;
-  onToggleFav: (id: string) => void;
-  onToggleCompare: (id: string) => void;
   onToggleCustomGoal: (id: string) => void;
 }
 
@@ -54,8 +46,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
     isAdmin = false,
     owned,
     wish,
-    fav,
-    comparing,
+    fav = false,
     inActiveGoal,
     isCustomGoal,
     showGoalBadge,
@@ -63,14 +54,11 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
     note,
     shopEnabled = false,
     displayStatus = "displayed",
-    shopPrice,
     onOpen,
     onFindImages,
     onAdminEdit,
     onToggleOwned,
     onToggleWish,
-    onToggleFav,
-    onToggleCompare,
     onToggleCustomGoal,
   }) => {
     const collector = isCollectorItem(item, collectionsByName);
@@ -92,21 +80,20 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
       }
     };
 
-    const metaBadge = item.generation
-      ? item.year
-        ? `${item.generation} · ${item.year}`
-        : item.generation
-      : item.year
-        ? String(item.year)
-        : "";
+    const subMetaParts: string[] = [];
+    if (item.year) subMetaParts.push(String(item.year));
+    if (collector) subMetaParts.push("Collector");
+    if (item.isVariantCard && item.variantLabel) {
+      subMetaParts.push(item.variantLabel);
+    } else if (item.variants && item.variants.length > 1) {
+      subMetaParts.push(`${item.variants.length} var.`);
+    }
 
     return (
       <article
         className={`doll-card ${owned ? "is-owned" : ""} ${
-          comparing ? "is-comparing" : ""
-        } ${inActiveGoal && showGoalBadge ? "is-in-goal" : ""} ${
-          item.hover && !imgFailed ? "has-hover" : ""
-        }`}
+          inActiveGoal && showGoalBadge ? "is-in-goal" : ""
+        } ${item.hover && !imgFailed ? "has-hover" : ""}`}
         onClick={() => onOpen(item.id)}
       >
         <div className="card-media">
@@ -127,52 +114,19 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
                   {getBrandShortLabel(item.brand, collectionsByName)}
                 </span>
               )}
-              {metaBadge && <span className="pill pill-year">{metaBadge}</span>}
-              {item.isVariantCard && item.variantLabel && (
-                <span
-                  className="pill pill-variant"
-                  title={`Variante: ${item.variantLabel}`}
-                >
-                  <Layers size={10} /> {item.variantLabel}
-                </span>
-              )}
-              {item.variants && item.variants.length > 1 && (
-                <span
-                  className="pill pill-variant"
-                  title={`${item.variants.length} variantes configuradas`}
-                >
-                  <Layers size={10} /> {item.variants.length} var.
-                </span>
-              )}
-              {item.isCustomDoll && (
-                <span className="pill pill-custom">Mi muñeca</span>
-              )}
-              {collector && <span className="pill pill-collector">Collector</span>}
-              {owned && <span className="pill pill-owned">Mía</span>}
-              {shopEnabled && owned && (
-                displayStatus === "stored" ? (
-                  <span className="pill pill-stored">
-                    Guardada{typeof shopPrice === "number" ? ` · ${formatPoints(shopPrice)}` : ""}
-                  </span>
-                ) : (
-                  <span className="pill pill-displayed">Expuesta</span>
-                )
-              )}
-              {inActiveGoal && showGoalBadge && (
+              {owned && shopEnabled && displayStatus === "stored" ? (
+                <span className="pill pill-stored">En almacén</span>
+              ) : owned ? (
+                <span className="pill pill-owned">Mía</span>
+              ) : item.isCustomDoll ? (
+                <span className="pill pill-custom">Propia</span>
+              ) : inActiveGoal && showGoalBadge ? (
                 <span className="pill pill-goal">Meta</span>
-              )}
-              {userPhotoCount > 0 && !item.isCustomDoll && (
-                <span
-                  className="pill pill-user-photo"
-                  title={`${userPhotoCount} fotos subidas por ti`}
-                >
-                  <Camera size={10} /> {userPhotoCount}
-                </span>
-              )}
+              ) : null}
             </div>
-            <span className="pill pill-photos">
-              {item.count} {item.count === 1 ? "foto" : "fotos"}
-            </span>
+            {item.count > 1 && (
+              <span className="pill pill-photos">{item.count} fotos</span>
+            )}
           </div>
 
           {imgFailed || !coverSrc ? (
@@ -231,6 +185,11 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
                     ? "Quitar de mi objetivo actual"
                     : "Añadir a mi objetivo actual"
                 }
+                aria-label={
+                  inActiveGoal
+                    ? "Quitar de mi objetivo actual"
+                    : "Añadir a mi objetivo actual"
+                }
                 onClick={() => onToggleCustomGoal(item.id)}
               >
                 <Target size={14} />
@@ -239,7 +198,8 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
             <button
               type="button"
               className={`icon-btn ${owned ? "active-owned" : ""}`}
-              title="Marcar: La tengo"
+              title="Ya la tengo (añadir a Mi Colección)"
+              aria-label="Ya la tengo (añadir a Mi Colección)"
               onClick={() => onToggleOwned(item.id)}
             >
               <Check size={14} />
@@ -247,32 +207,18 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
             <button
               type="button"
               className={`icon-btn ${wish ? "active-wish" : ""}`}
-              title="Añadir a Wishlist"
+              title="La quiero (añadir a Wishlist)"
+              aria-label="La quiero (añadir a Wishlist)"
               onClick={() => onToggleWish(item.id)}
             >
               <Heart size={14} />
-            </button>
-            <button
-              type="button"
-              className={`icon-btn ${fav ? "active-fav" : "card-action-secondary"}`}
-              title="Favorita"
-              onClick={() => onToggleFav(item.id)}
-            >
-              <Star size={14} />
-            </button>
-            <button
-              type="button"
-              className={`icon-btn ${comparing ? "active-cmp" : "card-action-secondary"}`}
-              title="Comparar lado a lado"
-              onClick={() => onToggleCompare(item.id)}
-            >
-              <ArrowLeftRight size={14} />
             </button>
             {isAdmin && onAdminEdit && !item.isCustomDoll && (
               <button
                 type="button"
                 className="icon-btn card-action-secondary"
                 title="Editar / Unir / Variantes (Admin)"
+                aria-label="Editar en Admin"
                 onClick={() => onAdminEdit(item.variantGroupId || item.id)}
               >
                 <Pencil size={13} />
@@ -296,16 +242,19 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
           <h3 className="card-title" title={item.title}>
             {item.title}
           </h3>
-          {item.providers && item.providers.length > 0 && (
-            <div className="card-provider-row">
-              {item.providers.slice(0, 2).map((prov) => (
-                <span key={prov} className="provider-mini-badge">
-                  {getProviderShortLabel(prov)}
+          {(subMetaParts.length > 0 || fav || userPhotoCount > 0) && (
+            <div className="card-sub-meta">
+              {fav && (
+                <span className="card-sub-fav" title="Marcada como favorita">
+                  <Star size={11} fill="currentColor" /> Favorita
                 </span>
-              ))}
-              {item.providers.length > 2 && (
-                <span className="provider-mini-badge">
-                  +{item.providers.length - 2}
+              )}
+              {subMetaParts.length > 0 && (
+                <span>{subMetaParts.join(" · ")}</span>
+              )}
+              {userPhotoCount > 0 && !item.isCustomDoll && (
+                <span className="card-sub-photos" title={`${userPhotoCount} fotos subidas por ti`}>
+                  <Camera size={11} /> {userPhotoCount}
                 </span>
               )}
             </div>

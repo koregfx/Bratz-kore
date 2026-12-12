@@ -193,7 +193,17 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
     grailsList.length > 0;
 
   return (
-    <section className="wishlist-view" aria-label="Wishlist visual">
+    <section className="wishlist-view" aria-label="Wishlist">
+      <div className="section-intro-bar">
+        <div className="section-intro-copy">
+          <h2>Wishlist</h2>
+          <p>
+            Las muñecas que quieres conseguir, ordenadas por prioridad y precio
+            objetivo.
+          </p>
+        </div>
+      </div>
+
       {/* KPI HEADER */}
       <div className="cm-kpi-grid">
         <div className="cm-kpi-card wl-kpi-total">
@@ -211,10 +221,6 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
           <span className="cm-kpi-label">
             Presupuesto est. ({stats.pricedCount})
           </span>
-        </div>
-        <div className="cm-kpi-card">
-          <span className="cm-kpi-val">{stats.withLinkCount}</span>
-          <span className="cm-kpi-label">Con enlace guardado</span>
         </div>
       </div>
 
@@ -657,6 +663,15 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                           />
                         </label>
                       </div>
+
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        style={{ justifyContent: "center" }}
+                        onClick={() => onMarkOwnedOnly(item.id)}
+                      >
+                        <Check size={12} /> Marcar mía sin registrar gasto
+                      </button>
                     </div>
                   )}
 
@@ -679,15 +694,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                         )
                       }
                     >
-                      <Pencil size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn"
-                      title="Marcar «La tengo» sin registrar compra"
-                      onClick={() => onMarkOwnedOnly(item.id)}
-                    >
-                      <Check size={13} />
+                      <Pencil size={12} /> Editar
                     </button>
                     <button
                       type="button"

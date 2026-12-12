@@ -199,7 +199,8 @@ export type AppSection =
   | "collection"
   | "wishlist"
   | "purchases"
-  | "shop";
+  | "shop"
+  | "storage";
 
 export type WishlistPriority = "grail" | "high" | "medium" | "low";
 

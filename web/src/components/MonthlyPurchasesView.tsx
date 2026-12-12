@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  CalendarDays,
   Check,
   Pencil,
   Plus,
@@ -267,15 +266,6 @@ export const MonthlyPurchasesView: React.FC<MonthlyPurchasesViewProps> = ({
           </h3>
           {p.note && <p className="cm-item-note">{p.note}</p>}
           <div className="mp-haul-actions">
-            {linked && (
-              <button
-                type="button"
-                className="mini-btn"
-                onClick={() => onOpenDoll(linked.id)}
-              >
-                Ver ficha
-              </button>
-            )}
             <button
               type="button"
               className="mini-btn"
@@ -302,11 +292,12 @@ export const MonthlyPurchasesView: React.FC<MonthlyPurchasesViewProps> = ({
     <section className="purchases-view" aria-label="Compras por mes">
       {/* HEADER & YEAR SELECTOR */}
       <div className="mp-header-bar">
-        <div>
-          <div className="shop-hero-eyebrow">
-            <CalendarDays size={13} /> DIARIO DE COMPRAS · HISTORIAL MENSUAL
-          </div>
-          <h2 className="mp-title">Compras de cada mes</h2>
+        <div className="section-intro-copy">
+          <h2>Compras (€)</h2>
+          <p>
+            Gasto real en € — independiente de los puntos virtuales de Mi
+            Tienda.
+          </p>
         </div>
 
         <div className="mp-header-actions">

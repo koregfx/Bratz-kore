@@ -13,15 +13,15 @@ import {
   CreditCard,
   Download,
   FolderPlus,
-  Heart,
+  HelpCircle,
   LogIn,
   LogOut,
+  Package,
   Search,
   Settings,
   Shield,
   Shuffle,
   Smartphone,
-  Sparkles,
   Store,
   Target,
   Upload,
@@ -55,8 +55,7 @@ interface ToolsSheetProps {
   preferences: UserPreferences;
   cardMin: number;
   section?: AppSection;
-  ownedCount?: number;
-  wishCount?: number;
+  storedCount?: number;
   monthPurchasesCount?: number;
   monthPurchasesTotal?: number;
   shop?: OwnShopState;
@@ -68,8 +67,8 @@ interface ToolsSheetProps {
   onInstallPwa?: () => void;
   onClose: () => void;
   onSelectSection?: (section: AppSection) => void;
+  onOpenHelp?: () => void;
   onOpenShopSettings?: () => void;
-  onToggleShopMode?: (enabled: boolean) => void;
   onOpenAuth: () => void;
   onOpenPreferences: () => void;
   onOpenGoalModal: () => void;
@@ -100,8 +99,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
   preferences,
   cardMin,
   section = "catalog",
-  ownedCount = 0,
-  wishCount = 0,
+  storedCount = 0,
   monthPurchasesCount = 0,
   monthPurchasesTotal = 0,
   shop,
@@ -113,8 +111,8 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
   onInstallPwa,
   onClose,
   onSelectSection,
+  onOpenHelp,
   onOpenShopSettings,
-  onToggleShopMode,
   onOpenAuth,
   onOpenPreferences,
   onOpenGoalModal,
@@ -132,8 +130,8 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
   onSignOut,
 }) => {
   const [sections, setSections] = useState({
+    tools: true,
     appearance: true,
-    catalog: true,
     backup: false,
   });
   const touchStartYRef = useRef<number | null>(null);
@@ -185,7 +183,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
             </span>
             <div>
               <h2>Menú y ajustes</h2>
-              <p>Cuenta, apariencia rápida y herramientas del archivo</p>
+              <p>Cuenta, herramientas y apariencia</p>
             </div>
           </div>
           <button
@@ -199,7 +197,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
         </div>
 
         <div className="side-sheet-body">
-          {/* ACCOUNT & CLOUD CARD */}
+          {/* 1. ACCOUNT & CLOUD CARD */}
           <div className="tools-account-card">
             <div className="tools-account-top">
               <div style={{ minWidth: 0 }}>
@@ -310,7 +308,222 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
             </div>
           )}
 
-          {/* ACCORDION 1: QUICK APPEARANCE */}
+          {/* 2. MOBILE EXTRA SECTIONS */}
+          {onSelectSection && (
+            <div className="tools-mobile-sections">
+              <span className="sheet-accordion-title">Más secciones</span>
+              <div className="tools-action-list">
+                <button
+                  type="button"
+                  className={`tools-action-btn ${
+                    section === "purchases" ? "tools-action-highlight" : ""
+                  }`}
+                  onClick={() => {
+                    onClose();
+                    onSelectSection("purchases");
+                  }}
+                >
+                  <CalendarDays size={15} />
+                  <div>
+                    <strong>
+                      Compras (€)
+                      {monthPurchasesCount > 0
+                        ? ` · ${formatCurrency(monthPurchasesTotal)}`
+                        : ""}
+                    </strong>
+                    <span>Gastos reales por mes y presupuesto</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className={`tools-action-btn ${
+                    section === "shop" || dailyClaimAvailable
+                      ? "tools-action-highlight"
+                      : ""
+                  }`}
+                  onClick={() => {
+                    onClose();
+                    onSelectSection("shop");
+                  }}
+                >
+                  <Store size={15} />
+                  <div>
+                    <strong>
+                      {shop?.enabled
+                        ? `${shop.shopName} (${formatPoints(shop.pointsBalance)})`
+                        : "Mi Tienda Propia"}
+                    </strong>
+                    <span>
+                      {shop?.enabled
+                        ? dailyClaimAvailable
+                          ? "¡Tienes puntos diarios por cobrar!"
+                          : "Escaparate y compras con puntos"
+                        : "Juego opcional con puntos diarios"}
+                    </span>
+                  </div>
+                </button>
+
+                {shop?.enabled && (
+                  <button
+                    type="button"
+                    className={`tools-action-btn ${
+                      section === "storage" ? "tools-action-highlight" : ""
+                    }`}
+                    onClick={() => {
+                      onClose();
+                      onSelectSection("storage");
+                    }}
+                  >
+                    <Package size={15} />
+                    <div>
+                      <strong>Almacén y Rotación ({storedCount})</strong>
+                      <span>Stock en almacén o vitrina, precios y aleatoria</span>
+                    </div>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 3. TOOLS (OPEN BY DEFAULT) */}
+          <section className="sheet-accordion">
+            <button
+              type="button"
+              className="sheet-accordion-trigger"
+              aria-expanded={sections.tools}
+              onClick={() => toggleSection("tools")}
+            >
+              <span className="sheet-accordion-title">Herramientas</span>
+              {sections.tools ? (
+                <ChevronDown size={15} />
+              ) : (
+                <ChevronRight size={15} />
+              )}
+            </button>
+            {sections.tools && (
+              <div className="sheet-accordion-body">
+                <div className="tools-action-list">
+                  {onOpenHelp && (
+                    <button
+                      type="button"
+                      className="tools-action-btn tools-action-highlight"
+                      onClick={() => {
+                        onClose();
+                        onOpenHelp();
+                      }}
+                    >
+                      <HelpCircle size={15} />
+                      <div>
+                        <strong>Cómo funciona (Guía rápida)</strong>
+                        <span>Botones, secciones y consejos para empezar</span>
+                      </div>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="tools-action-btn"
+                    onClick={() => {
+                      onClose();
+                      onOpenGoalModal();
+                    }}
+                  >
+                    <Target size={15} />
+                    <div>
+                      <strong>Objetivos de colección ({goalPercent}%)</strong>
+                      <span>{activeGoalName}</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="tools-action-btn"
+                    onClick={() => {
+                      onClose();
+                      onOpenUploadPhotos();
+                    }}
+                  >
+                    <Camera size={15} />
+                    <div>
+                      <strong>Subir mis fotos / pieza propia</strong>
+                      <span>Añadir fotos reales o crear una muñeca propia</span>
+                    </div>
+                  </button>
+
+                  {onOpenImageFinder && (
+                    <button
+                      type="button"
+                      className="tools-action-btn"
+                      onClick={() => {
+                        onClose();
+                        onOpenImageFinder();
+                      }}
+                    >
+                      <Search size={15} />
+                      <div>
+                        <strong>Buscador de imágenes</strong>
+                        <span>Busca fotos en Google, redes sociales y wikis</span>
+                      </div>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="tools-action-btn"
+                    onClick={() => {
+                      onClose();
+                      onOpenCollections("library");
+                    }}
+                  >
+                    <FolderPlus size={15} />
+                    <div>
+                      <strong>
+                        Colecciones y generador IA ({activeCollectionsCount})
+                      </strong>
+                      <span>Activar catálogos, importar JSON o crear con IA</span>
+                    </div>
+                  </button>
+
+                  {shop?.enabled && onOpenShopSettings && (
+                    <button
+                      type="button"
+                      className="tools-action-btn"
+                      onClick={() => {
+                        onClose();
+                        onOpenShopSettings();
+                      }}
+                    >
+                      <CreditCard size={15} />
+                      <div>
+                        <strong>Ajustes de tienda y RFID</strong>
+                        <span>Vincular tarjeta NFC, precio base y puntos</span>
+                      </div>
+                    </button>
+                  )}
+
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="tools-action-btn"
+                      onClick={() => {
+                        onClose();
+                        onOpenAdmin();
+                      }}
+                    >
+                      <Shield size={15} />
+                      <div>
+                        <strong>Panel Admin ({overridesCount})</strong>
+                        <span>Unir fichas, variantes y proveedores</span>
+                      </div>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* 4. QUICK APPEARANCE */}
           <section className="sheet-accordion">
             <button
               type="button"
@@ -399,234 +612,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
             )}
           </section>
 
-          {/* ACCORDION 2: COLLECTIONS & CATALOG TOOLS */}
-          <section className="sheet-accordion">
-            <button
-              type="button"
-              className="sheet-accordion-trigger"
-              aria-expanded={sections.catalog}
-              onClick={() => toggleSection("catalog")}
-            >
-              <span className="sheet-accordion-title">
-                Catálogo y colecciones
-              </span>
-              {sections.catalog ? (
-                <ChevronDown size={15} />
-              ) : (
-                <ChevronRight size={15} />
-              )}
-            </button>
-            {sections.catalog && (
-              <div className="sheet-accordion-body">
-                <div className="tools-action-list">
-                  {onSelectSection && (
-                    <button
-                      type="button"
-                      className={`tools-action-btn ${section === "collection" ? "tools-action-highlight" : ""}`}
-                      onClick={() => {
-                        onClose();
-                        onSelectSection("collection");
-                      }}
-                    >
-                      <Heart size={15} />
-                      <div>
-                        <strong>Mi Colección ({ownedCount})</strong>
-                        <span>Gestionar expuestas, guardadas y precios</span>
-                      </div>
-                    </button>
-                  )}
-
-                  {onSelectSection && (
-                    <button
-                      type="button"
-                      className={`tools-action-btn ${section === "wishlist" ? "tools-action-highlight" : ""}`}
-                      onClick={() => {
-                        onClose();
-                        onSelectSection("wishlist");
-                      }}
-                    >
-                      <Sparkles size={15} />
-                      <div>
-                        <strong>Wishlist visual ({wishCount})</strong>
-                        <span>Muro de deseos, griales y precios objetivo</span>
-                      </div>
-                    </button>
-                  )}
-
-                  {onSelectSection && (
-                    <button
-                      type="button"
-                      className={`tools-action-btn ${section === "purchases" ? "tools-action-highlight" : ""}`}
-                      onClick={() => {
-                        onClose();
-                        onSelectSection("purchases");
-                      }}
-                    >
-                      <CalendarDays size={15} />
-                      <div>
-                        <strong>
-                          Compras por mes
-                          {monthPurchasesCount > 0
-                            ? ` (${formatCurrency(monthPurchasesTotal)})`
-                            : ""}
-                        </strong>
-                        <span>Historial mensual, gráfica y presupuesto</span>
-                      </div>
-                    </button>
-                  )}
-
-                  {shop && onSelectSection && (
-                    <button
-                      type="button"
-                      className={`tools-action-btn ${
-                        section === "shop" || dailyClaimAvailable
-                          ? "tools-action-highlight"
-                          : ""
-                      }`}
-                      onClick={() => {
-                        onClose();
-                        if (!shop.enabled && onToggleShopMode) {
-                          onToggleShopMode(true);
-                        }
-                        onSelectSection("shop");
-                      }}
-                    >
-                      <Store size={15} />
-                      <div>
-                        <strong>
-                          {shop.enabled
-                            ? `${shop.shopName} (${formatPoints(shop.pointsBalance)})`
-                            : "Activar Modo Tienda Propia"}
-                        </strong>
-                        <span>
-                          {shop.enabled
-                            ? dailyClaimAvailable
-                              ? "¡Tienes puntos diarios por cobrar!"
-                              : "Explorar muñecas guardadas y comprar"
-                            : "Explora tus muñecas guardadas como tienda"}
-                        </span>
-                      </div>
-                    </button>
-                  )}
-
-                  {onOpenShopSettings && (
-                    <button
-                      type="button"
-                      className="tools-action-btn"
-                      onClick={() => {
-                        onClose();
-                        onOpenShopSettings();
-                      }}
-                    >
-                      <CreditCard size={15} />
-                      <div>
-                        <strong>Tarjeta RFID y ajustes de tienda</strong>
-                        <span>Vincular tarjeta NFC, precio base y puntos</span>
-                      </div>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    className="tools-action-btn"
-                    onClick={() => {
-                      onClose();
-                      onOpenCollections("library");
-                    }}
-                  >
-                    <FolderPlus size={15} />
-                    <div>
-                      <strong>Colecciones ({activeCollectionsCount})</strong>
-                      <span>Activar, subir JSON/CSV o exportar</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="tools-action-btn tools-action-highlight"
-                    onClick={() => {
-                      onClose();
-                      onOpenCollections("ai-prompt");
-                    }}
-                  >
-                    <Sparkles size={15} />
-                    <div>
-                      <strong>Generar colección con IA</strong>
-                      <span>Prompt oficial + fandom listo para copiar</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="tools-action-btn"
-                    onClick={() => {
-                      onClose();
-                      onOpenGoalModal();
-                    }}
-                  >
-                    <Target size={15} />
-                    <div>
-                      <strong>Objetivos ({goalPercent}%)</strong>
-                      <span>{activeGoalName}</span>
-                    </div>
-                  </button>
-
-                  {onOpenImageFinder && (
-                    <button
-                      type="button"
-                      className="tools-action-btn tools-action-highlight"
-                      onClick={() => {
-                        onClose();
-                        onOpenImageFinder();
-                      }}
-                    >
-                      <Search size={15} />
-                      <div>
-                        <strong>Buscador de imágenes</strong>
-                        <span>Busca fotos en Google, redes sociales y wikis</span>
-                      </div>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    className="tools-action-btn"
-                    onClick={() => {
-                      onClose();
-                      onOpenUploadPhotos();
-                    }}
-                  >
-                    <Camera size={15} />
-                    <div>
-                      <strong>Subir mis fotos</strong>
-                      <span>Añadir fotos reales o piezas propias</span>
-                    </div>
-                  </button>
-
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      className="tools-action-btn"
-                      onClick={() => {
-                        onClose();
-                        onOpenAdmin();
-                      }}
-                    >
-                      <Shield size={15} />
-                      <div>
-                        <strong>
-                          Panel Admin ({overridesCount})
-                        </strong>
-                        <span>Unir fichas, variantes y proveedores</span>
-                      </div>
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* ACCORDION 3: BACKUP & UTILITIES */}
+          {/* 5. BACKUP & UTILITIES */}
           <section className="sheet-accordion">
             <button
               type="button"
@@ -634,9 +620,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
               aria-expanded={sections.backup}
               onClick={() => toggleSection("backup")}
             >
-              <span className="sheet-accordion-title">
-                Utilidades y respaldo
-              </span>
+              <span className="sheet-accordion-title">Respaldo y utilidades</span>
               {sections.backup ? (
                 <ChevronDown size={15} />
               ) : (

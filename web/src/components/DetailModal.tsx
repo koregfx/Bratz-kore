@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeftRight,
   Camera,
   Check,
   ChevronLeft,
@@ -54,7 +53,6 @@ interface DetailModalProps {
   owned: boolean;
   wish: boolean;
   fav: boolean;
-  comparing: boolean;
   inActiveGoal: boolean;
   activeGoal: CollectionGoal;
   customCoverPhotoId: string | null;
@@ -76,7 +74,6 @@ interface DetailModalProps {
   onToggleOwned: (id: string) => void;
   onToggleWish: (id: string) => void;
   onToggleFav: (id: string) => void;
-  onToggleCompare: (id: string) => void;
   onToggleCustomGoal: (id: string) => void;
   onChangeNote: (id: string, note: string) => void;
   onChangeDisplayStatus?: (dollId: string, status: DisplayStatus) => void;
@@ -107,7 +104,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   owned,
   wish,
   fav,
-  comparing,
   inActiveGoal,
   activeGoal,
   customCoverPhotoId,
@@ -129,7 +125,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   onToggleOwned,
   onToggleWish,
   onToggleFav,
-  onToggleCompare,
   onToggleCustomGoal,
   onChangeNote,
   onChangeDisplayStatus,
@@ -989,13 +984,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             >
               <Star size={15} /> Favorita
             </button>
-            <button
-              type="button"
-              className={`status-toggle ${comparing ? "active-cmp" : ""}`}
-              onClick={() => onToggleCompare(item.id)}
-            >
-              <ArrowLeftRight size={15} /> Comparar
-            </button>
           </div>
 
           {(item.adminNotes || activeVariantObj?.notes) && (
@@ -1333,46 +1321,52 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             />
           </div>
 
-          <div className="meta-table">
-            <div className="meta-row">
-              <span className="meta-key">Fotos totales</span>
-              <span className="meta-val">
-                {item.count}
-                {userPhotoCount > 0 ? ` (${userPhotoCount} mías)` : ""}
-              </span>
-            </div>
-            {currentImg?.provider && (
+          <details className="detail-tech-disclosure">
+            <summary>
+              Detalles técnicos del archivo ({item.count}{" "}
+              {item.count === 1 ? "foto" : "fotos"})
+            </summary>
+            <div className="meta-table">
               <div className="meta-row">
-                <span className="meta-key">Proveedor imagen</span>
-                <span className="meta-val">{currentImg.provider}</span>
+                <span className="meta-key">Fotos totales</span>
+                <span className="meta-val">
+                  {item.count}
+                  {userPhotoCount > 0 ? ` (${userPhotoCount} mías)` : ""}
+                </span>
               </div>
-            )}
-            {item.source && (
-              <div className="meta-row">
-                <span className="meta-key">Fuente(s)</span>
-                <span className="meta-val">{item.source}</span>
-              </div>
-            )}
-            {item.folder && (
-              <div className="meta-row">
-                <span className="meta-key">Carpeta</span>
-                <span className="meta-val">{item.folder}</span>
-              </div>
-            )}
-            {currentImg && (
-              <div className="meta-row">
-                <span className="meta-key">Imagen actual</span>
-                <span className="meta-val">{currentImg.name}</span>
-              </div>
-            )}
-            {item.attributes &&
-              Object.entries(item.attributes).map(([attrKey, attrVal]) => (
-                <div key={attrKey} className="meta-row">
-                  <span className="meta-key">{attrKey}</span>
-                  <span className="meta-val">{attrVal}</span>
+              {currentImg?.provider && (
+                <div className="meta-row">
+                  <span className="meta-key">Proveedor imagen</span>
+                  <span className="meta-val">{currentImg.provider}</span>
                 </div>
-              ))}
-          </div>
+              )}
+              {item.source && (
+                <div className="meta-row">
+                  <span className="meta-key">Fuente(s)</span>
+                  <span className="meta-val">{item.source}</span>
+                </div>
+              )}
+              {item.folder && (
+                <div className="meta-row">
+                  <span className="meta-key">Carpeta</span>
+                  <span className="meta-val">{item.folder}</span>
+                </div>
+              )}
+              {currentImg && (
+                <div className="meta-row">
+                  <span className="meta-key">Imagen actual</span>
+                  <span className="meta-val">{currentImg.name}</span>
+                </div>
+              )}
+              {item.attributes &&
+                Object.entries(item.attributes).map(([attrKey, attrVal]) => (
+                  <div key={attrKey} className="meta-row">
+                    <span className="meta-key">{attrKey}</span>
+                    <span className="meta-val">{attrVal}</span>
+                  </div>
+                ))}
+            </div>
+          </details>
 
           <div className="details-links">
             {isAdmin && onAdminEdit && !item.isCustomDoll && (

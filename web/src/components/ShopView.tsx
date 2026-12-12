@@ -7,7 +7,6 @@ import {
   Coins,
   CreditCard,
   Dices,
-  Eye,
   Flame,
   Gift,
   History,
@@ -59,14 +58,14 @@ interface ShopViewProps {
   onClearCart: () => void;
   onCheckoutItems: (purchaseItems: ShopPurchaseItem[]) => void;
   onOpenDoll: (dollId: string) => void;
-  onOpenCollectionManager: () => void;
+  onOpenStorage: () => void;
+  onOpenCollection: () => void;
   onOpenShopSettings: () => void;
   onToggleShopEnabled: (enabled: boolean) => void;
-  onReturnDollsToStorage: (dollIds: string[], note?: string) => void;
   onOpenWeightedRandom: () => void;
 }
 
-type ShopTab = "shelf" | "rotation" | "history";
+type ShopTab = "shelf" | "history";
 type ShopSort =
   | "price-asc"
   | "price-desc"
@@ -91,10 +90,10 @@ export const ShopView: React.FC<ShopViewProps> = ({
   onClearCart,
   onCheckoutItems,
   onOpenDoll,
-  onOpenCollectionManager,
+  onOpenStorage,
+  onOpenCollection,
   onOpenShopSettings,
   onToggleShopEnabled,
-  onReturnDollsToStorage,
   onOpenWeightedRandom,
 }) => {
   const [tab, setTab] = useState<ShopTab>("shelf");
@@ -103,9 +102,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [onlyAffordable, setOnlyAffordable] = useState(false);
   const [sort, setSort] = useState<ShopSort>("price-asc");
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
-  const [returnQuery, setReturnQuery] = useState("");
-  const [selectedReturnIds, setSelectedReturnIds] = useState<string[]>([]);
-  const [showAllRotation, setShowAllRotation] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   useEffect(() => {
@@ -129,16 +125,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
     [items, owned, displayStatus],
   );
 
-  const displayedItems = useMemo(
-    () =>
-      items.filter(
-        (item) =>
-          owned[item.id] &&
-          getDollDisplayStatus(item.id, displayStatus) === "displayed",
-      ),
-    [items, owned, displayStatus],
-  );
-
   const weightedStoredPool = useMemo(
     () => buildWeightedStoredPool(storedItems, dollRotation, nowDate),
     [storedItems, dollRotation, nowDate],
@@ -147,46 +133,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const weightedEntryById = useMemo(
     () => new Map(weightedStoredPool.map((entry) => [entry.item.id, entry])),
     [weightedStoredPool],
-  );
-
-  const neverExitedCount = useMemo(
-    () =>
-      weightedStoredPool.filter(
-        (entry) => entry.wait.referenceSource === "never",
-      ).length,
-    [weightedStoredPool],
-  );
-
-  const filteredDisplayed = useMemo(() => {
-    const q = norm(returnQuery.trim());
-    const list = displayedItems.filter((item) => {
-      if (!q) return true;
-      const hay = norm(
-        `${item.title} ${item.brand || ""} ${item.character} ${item.line} ${item.year || ""}`,
-      );
-      return hay.includes(q);
-    });
-    list.sort((a, b) => {
-      const aBought = dollRotation[a.id]?.lastPurchasedAt
-        ? Date.parse(dollRotation[a.id].lastPurchasedAt!)
-        : 0;
-      const bBought = dollRotation[b.id]?.lastPurchasedAt
-        ? Date.parse(dollRotation[b.id].lastPurchasedAt!)
-        : 0;
-      if (bBought !== aBought) return bBought - aBought;
-      return a.title.localeCompare(b.title, "es");
-    });
-    return list;
-  }, [displayedItems, returnQuery, dollRotation]);
-
-  const displayedIdSet = useMemo(
-    () => new Set(displayedItems.map((i) => i.id)),
-    [displayedItems],
-  );
-
-  const validSelectedReturnIds = useMemo(
-    () => selectedReturnIds.filter((id) => displayedIdSet.has(id)),
-    [selectedReturnIds, displayedIdSet],
   );
 
   const filteredTransactions = useMemo(() => {
@@ -313,16 +259,47 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
   if (!shop.enabled) {
     return (
-      <section className="shop-view">
-        <div className="empty-state">
-          <Store size={38} color="var(--accent)" />
-          <h3>Modo Tienda Propia desactivado</h3>
-          <p>
-            Actívalo para marcar qué muñecas tienes guardadas, ponerles precio y
-            explorar tu propio escaparate comprándolas con puntos diarios y
-            tarjeta RFID.
-          </p>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+      <section className="shop-view" aria-label="Mi Tienda Propia">
+        <div className="shop-welcome-card">
+          <div className="shop-welcome-head">
+            <span className="cm-shop-icon">
+              <Store size={22} />
+            </span>
+            <div>
+              <h2>Mi Tienda Propia (Juego de rotación opcional)</h2>
+              <p>
+                Convierte tus muñecas guardadas en tu propia tienda privada para
+                sacarlas a la vitrina poco a poco. No gasta dinero real: usa
+                puntos diarios virtuales.
+              </p>
+            </div>
+          </div>
+
+          <div className="shop-welcome-steps">
+            <div className="shop-welcome-step">
+              <strong>1. Elige cuáles están guardadas</strong>
+              <span>
+                En <b>Almacén y Rotación</b> marcas qué muñecas de tu colección
+                están guardadas y les pones un precio en puntos.
+              </span>
+            </div>
+            <div className="shop-welcome-step">
+              <strong>2. Cobra puntos cada día</strong>
+              <span>
+                Entra cuando quieras a cobrar tu recompensa diaria y acumula
+                racha.
+              </span>
+            </div>
+            <div className="shop-welcome-step">
+              <strong>3. Saca muñecas de tu almacén</strong>
+              <span>
+                Cómpralas aquí con tus puntos (o tarjeta NFC/RFID) para pasarlas
+                a vitrina o saca una aleatoria ponderada.
+              </span>
+            </div>
+          </div>
+
+          <div className="shop-welcome-actions">
             <button
               type="button"
               className="btn btn-pink"
@@ -333,7 +310,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={onOpenCollectionManager}
+              onClick={onOpenCollection}
             >
               Ir a Mi Colección
             </button>
@@ -345,19 +322,32 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
   return (
     <section className="shop-view" aria-label={shop.shopName}>
+      <div
+        className="mobile-shop-subnav"
+        role="navigation"
+        aria-label="Cambiar entre Tienda y Almacén"
+      >
+        <button type="button" className="active">
+          <Store size={14} /> Mi Tienda
+        </button>
+        <button type="button" onClick={onOpenStorage}>
+          <Package size={14} /> Almacén y Rotación
+        </button>
+      </div>
+
       {/* BOUTIQUE WALLET & DAILY POINTS HERO */}
       <div className="shop-wallet-hero">
         <div className="shop-hero-info">
           <div className="shop-hero-eyebrow">
-            <Store size={13} /> ESCAPARATE PRIVADO · MODO TIENDA PROPIA
+            <Store size={13} /> ESCAPARATE PRIVADO · PUNTOS VIRTUALES
           </div>
           <h2 className="shop-hero-title">{shop.shopName}</h2>
           <p className="shop-hero-sub">
             <strong>{storedItems.length}</strong>{" "}
             {storedItems.length === 1
-              ? "muñeca guardada en venta"
-              : "muñecas guardadas en venta"}{" "}
-            · Valor total{" "}
+              ? "muñeca en almacén"
+              : "muñecas en almacén"}{" "}
+            · Valor{" "}
             <strong>{formatPoints(totalShelfValue)}</strong>
           </p>
 
@@ -379,24 +369,15 @@ export const ShopView: React.FC<ShopViewProps> = ({
               className="mini-btn"
               onClick={onOpenShopSettings}
             >
-              <Settings size={12} /> Configurar tienda y RFID
+              <Settings size={12} /> Ajustes y RFID
             </button>
             <button
               type="button"
               className="mini-btn"
-              onClick={onOpenCollectionManager}
+              onClick={onOpenStorage}
             >
-              <Package size={12} /> Gestionar stock
+              <Package size={12} /> Almacén y Rotación →
             </button>
-            {storedItems.length > 0 && (
-              <button
-                type="button"
-                className="mini-btn active"
-                onClick={onOpenWeightedRandom}
-              >
-                <Dices size={12} /> Aleatoria ponderada
-              </button>
-            )}
           </div>
         </div>
 
@@ -456,14 +437,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
           onClick={() => setTab("shelf")}
         >
           <ShoppingBag size={14} /> Escaparate <span>{storedItems.length}</span>
-        </button>
-        <button
-          type="button"
-          className={tab === "rotation" ? "active" : ""}
-          onClick={() => setTab("rotation")}
-        >
-          <Clock size={14} /> Rotación y almacén{" "}
-          <span>{shop.rotationLog.length}</span>
         </button>
         <button
           type="button"
@@ -551,15 +524,15 @@ export const ShopView: React.FC<ShopViewProps> = ({
               <Package size={36} color="var(--accent)" />
               <h3>Tu escaparate está vacío</h3>
               <p>
-                Marca muñecas de tu colección como «Guardadas» y ponles un precio
-                en puntos para poder explorarlas y comprarlas aquí.
+                Marca muñecas de tu colección como guardadas en <b>Almacén y
+                Rotación</b> y ponles un precio en puntos para comprarlas aquí.
               </p>
               <button
                 type="button"
                 className="btn btn-pink"
-                onClick={onOpenCollectionManager}
+                onClick={onOpenStorage}
               >
-                <Package size={15} /> Gestionar muñecas en Mi Colección
+                <Package size={15} /> Ir a Almacén y Rotación
               </button>
             </div>
           ) : !filteredShelf.length ? (
@@ -620,7 +593,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                           {item.brand && (
                             <span className="pill pill-year">{item.brand}</span>
                           )}
-                          <span className="pill pill-stored">Guardada</span>
+                          <span className="pill pill-stored">En almacén</span>
                         </div>
                         <span className="shop-price-tag">
                           {formatPoints(price)}
@@ -722,301 +695,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </div>
           )}
         </>
-      ) : tab === "rotation" ? (
-        <div className="shop-rotation-section">
-          <div className="shop-rotation-kpis">
-            <div className="cm-kpi-card">
-              <span className="cm-kpi-val">{storedItems.length}</span>
-              <span className="cm-kpi-label">En almacén</span>
-            </div>
-            <div className="cm-kpi-card cm-kpi-stored">
-              <span className="cm-kpi-val">{neverExitedCount}</span>
-              <span className="cm-kpi-label">Nunca han salido</span>
-            </div>
-            <div className="cm-kpi-card cm-kpi-displayed">
-              <span className="cm-kpi-val">{displayedItems.length}</span>
-              <span className="cm-kpi-label">En vitrina ahora</span>
-            </div>
-            <div className="cm-kpi-card">
-              <span className="cm-kpi-val">{shop.rotationLog.length}</span>
-              <span className="cm-kpi-label">Eventos registrados</span>
-            </div>
-          </div>
-
-          {/* LONGEST WAITING IN STORAGE */}
-          <div className="shop-rotation-card">
-            <div className="shop-rotation-head">
-              <div>
-                <h3>Más tiempo sin salir del almacén</h3>
-                <p>
-                  Ordenadas por prioridad para salir primero: las que nunca han
-                  salido encabezan el ranking seguidas por las que llevan más
-                  días guardadas tras una devolución o compra.
-                </p>
-              </div>
-              {storedItems.length > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-pink btn-sm"
-                  onClick={onOpenWeightedRandom}
-                >
-                  <Dices size={14} /> Elegir muñeca aleatoria (ponderada)
-                </button>
-              )}
-            </div>
-
-            {!weightedStoredPool.length ? (
-              <div className="empty-state" style={{ padding: "28px 18px" }}>
-                <Package size={30} color="var(--accent)" />
-                <h3>No hay muñecas guardadas en almacén</h3>
-                <p>
-                  Cuando devuelvas muñecas expuestas con el botón «Devolver al
-                  almacén», aparecerán aquí con su contador de días.
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="shop-rotation-list">
-                  {(showAllRotation
-                    ? weightedStoredPool
-                    : weightedStoredPool.slice(0, 30)
-                  ).map((entry, idx) => {
-                    const price = getEffectiveDollPrice(
-                      entry.item.id,
-                      shopPrices,
-                      shop.defaultDollPrice,
-                    );
-                    const canAfford = shop.pointsBalance >= price;
-                    return (
-                      <div key={entry.item.id} className="shop-rotation-row">
-                        <span className="shop-rot-rank">#{idx + 1}</span>
-                        <img
-                          className="shop-rot-thumb"
-                          src={entry.item.cover}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          onClick={() => onOpenDoll(entry.item.id)}
-                        />
-                        <div className="shop-rot-main">
-                          <div className="shop-rot-title-row">
-                            <strong onClick={() => onOpenDoll(entry.item.id)}>
-                              {entry.item.title}
-                            </strong>
-                            <span
-                              className={`shop-wait-badge ${
-                                entry.wait.referenceSource === "never"
-                                  ? "is-never"
-                                  : "is-waiting"
-                              }`}
-                            >
-                              <Clock size={11} />{" "}
-                              {formatStorageWaitLabel(entry.wait)}
-                            </span>
-                            <span className="shop-rot-prob">
-                              {(entry.probability * 100).toFixed(1)}% prob.
-                            </span>
-                          </div>
-                          <div className="shop-rot-sub">
-                            <span>
-                              {entry.item.brand ? `${entry.item.brand} · ` : ""}
-                              {entry.item.character} · {entry.item.line}
-                            </span>
-                            <span>
-                              Última compra:{" "}
-                              {entry.wait.lastPurchasedAt
-                                ? `${formatShortDateEs(entry.wait.lastPurchasedAt)} (${entry.wait.purchaseCount}×)`
-                                : "Nunca"}
-                            </span>
-                            <span>
-                              Última devolución:{" "}
-                              {entry.wait.lastReturnedAt
-                                ? `${formatShortDateEs(entry.wait.lastReturnedAt)} (${entry.wait.returnCount}×)`
-                                : "Nunca"}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="shop-rot-actions">
-                          <button
-                            type="button"
-                            className={`mini-btn ${canAfford ? "active" : ""}`}
-                            disabled={!canAfford}
-                            onClick={() =>
-                              onCheckoutItems([
-                                {
-                                  dollId: entry.item.id,
-                                  title: entry.item.title,
-                                  price,
-                                  cover: entry.item.cover,
-                                },
-                              ])
-                            }
-                          >
-                            <Nfc size={12} /> {formatPoints(price)}
-                          </button>
-                          <button
-                            type="button"
-                            className="mini-btn"
-                            onClick={() => onOpenDoll(entry.item.id)}
-                          >
-                            Ver
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                {weightedStoredPool.length > 30 && (
-                  <div style={{ display: "flex", justifyContent: "center", paddingTop: 10 }}>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setShowAllRotation((v) => !v)}
-                    >
-                      {showAllRotation
-                        ? "Mostrar Top 30"
-                        : `Ver todas las guardadas (${weightedStoredPool.length})`}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* DISPLAYED DOLLS -> EXPLICIT RETURN ACTION */}
-          <div className="shop-rotation-card">
-            <div className="shop-rotation-head">
-              <div>
-                <h3>
-                  <Eye size={16} style={{ verticalAlign: "-2px" }} /> En vitrina ·
-                  Devolver al almacén ({displayedItems.length})
-                </h3>
-                <p>
-                  Usa esta acción explícita cuando devuelvas muñecas reales al
-                  almacén para guardar la fecha. Cambiar el estado manualmente en
-                  Mi Colección no modifica el historial.
-                </p>
-              </div>
-            </div>
-
-            {displayedItems.length > 0 && (
-              <div className="shop-return-bar">
-                <div className="search-box" style={{ minWidth: 200 }}>
-                  <Search size={15} className="search-icon" />
-                  <input
-                    type="search"
-                    value={returnQuery}
-                    onChange={(e) => setReturnQuery(e.target.value)}
-                    placeholder="Buscar muñeca en vitrina..."
-                  />
-                </div>
-                {validSelectedReturnIds.length > 0 && (
-                  <div className="shop-return-bulk-actions">
-                    <button
-                      type="button"
-                      className="btn btn-pink btn-sm"
-                      onClick={() => {
-                        onReturnDollsToStorage(validSelectedReturnIds);
-                        setSelectedReturnIds([]);
-                      }}
-                    >
-                      <RotateCcw size={13} /> Devolver{" "}
-                      {validSelectedReturnIds.length} al almacén
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn"
-                      onClick={() => setSelectedReturnIds([])}
-                    >
-                      Limpiar
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {!filteredDisplayed.length ? (
-              <div className="empty-state" style={{ padding: "26px 18px" }}>
-                <Eye size={28} color="var(--accent)" />
-                <h3>
-                  {displayedItems.length === 0
-                    ? "No tienes muñecas en vitrina ahora mismo"
-                    : "Ninguna muñeca en vitrina coincide con la búsqueda"}
-                </h3>
-                <p>
-                  {displayedItems.length === 0
-                    ? "Cuando compres una muñeca en el escaparate aparecerá aquí para poder devolverla más adelante."
-                    : "Prueba con otro término de búsqueda."}
-                </p>
-              </div>
-            ) : (
-              <div className="shop-rotation-list">
-                {filteredDisplayed.slice(0, 60).map((item) => {
-                  const rot = dollRotation[item.id];
-                  const isChecked = validSelectedReturnIds.includes(item.id);
-                  return (
-                    <div key={item.id} className="shop-rotation-row">
-                      <input
-                        type="checkbox"
-                        className="shop-rot-check"
-                        aria-label={`Seleccionar ${item.title}`}
-                        checked={isChecked}
-                        onChange={(e) => {
-                          setSelectedReturnIds((prev) =>
-                            e.target.checked
-                              ? [...prev.filter((x) => x !== item.id), item.id]
-                              : prev.filter((x) => x !== item.id),
-                          );
-                        }}
-                      />
-                      <img
-                        className="shop-rot-thumb"
-                        src={item.cover}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        onClick={() => onOpenDoll(item.id)}
-                      />
-                      <div className="shop-rot-main">
-                        <div className="shop-rot-title-row">
-                          <strong onClick={() => onOpenDoll(item.id)}>
-                            {item.title}
-                          </strong>
-                        </div>
-                        <div className="shop-rot-sub">
-                          <span>
-                            {item.brand ? `${item.brand} · ` : ""}
-                            {item.character} · {item.line}
-                          </span>
-                          <span>
-                            Última compra:{" "}
-                            {rot?.lastPurchasedAt
-                              ? `${formatShortDateEs(rot.lastPurchasedAt)} (${rot.purchaseCount}×)`
-                              : "Sin compra previa"}
-                          </span>
-                          {rot?.lastReturnedAt && (
-                            <span>
-                              Última devolución:{" "}
-                              {formatShortDateEs(rot.lastReturnedAt)} (
-                              {rot.returnCount}×)
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="shop-rot-actions">
-                        <button
-                          type="button"
-                          className="mini-btn active"
-                          onClick={() => onReturnDollsToStorage([item.id])}
-                        >
-                          <RotateCcw size={12} /> Devolver al almacén
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
       ) : (
         <div className="shop-history-list">
           {shop.transactions.length > 0 && (
@@ -1102,11 +780,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   <div className="shop-tx-items">
                     {tx.items.map((it) => {
                       const liveItem = itemById.get(it.dollId);
-                      const isOwned = Boolean(owned[it.dollId]);
-                      const isCurrentlyDisplayed =
-                        isOwned &&
-                        getDollDisplayStatus(it.dollId, displayStatus) ===
-                          "displayed";
                       return (
                         <div key={it.dollId} className="shop-tx-item-chip">
                           {(liveItem?.cover || it.cover) && (
@@ -1123,15 +796,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
                           >
                             {it.title} ({formatPoints(it.price)})
                           </button>
-                          {tx.type === "purchase" && isCurrentlyDisplayed && (
-                            <button
-                              type="button"
-                              className="mini-btn"
-                              onClick={() => onReturnDollsToStorage([it.dollId])}
-                            >
-                              <RotateCcw size={11} /> Devolver al almacén
-                            </button>
-                          )}
                         </div>
                       );
                     })}
@@ -1146,11 +810,11 @@ export const ShopView: React.FC<ShopViewProps> = ({
       {/* FLOATING CART CHECKOUT BAR */}
       {cartPurchaseItems.length > 0 && (
         <div className="shop-cart-dock" aria-live="polite">
-          <div className="compare-thumbs">
+          <div className="cart-dock-thumbs">
             {cartPurchaseItems.slice(0, 4).map((it) => (
               <div
                 key={it.dollId}
-                className="compare-chip-img"
+                className="cart-dock-thumb"
                 title={`Quitar ${it.title}`}
                 onClick={() => onToggleCart(it.dollId)}
               >

@@ -2,20 +2,20 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeftRight,
   ArrowUp,
   CalendarDays,
   Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Cloud,
   CloudOff,
   Compass,
   Filter,
-  FolderPlus,
   Heart,
+  HelpCircle,
   Menu,
-  Palette,
+  Package,
   Search,
   Shield,
   SlidersHorizontal,
@@ -148,7 +148,8 @@ import { WishlistView } from "@/components/WishlistView";
 import { DollCard } from "@/components/DollCard";
 import { DetailModal } from "@/components/DetailModal";
 import { GoalModal } from "@/components/GoalModal";
-import { CompareModal } from "@/components/CompareModal";
+import { OnboardingBanner, QuickHelpModal } from "@/components/OnboardingGuide";
+import { StorageRotationView } from "@/components/StorageRotationView";
 import { UploadPhotosModal } from "@/components/UploadPhotosModal";
 import {
   applyCatalogOverrides,
@@ -291,11 +292,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     dollId: string | null;
     defaultSaveTarget?: "user" | "catalog";
   }>({ open: false, dollId: null });
-  const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [comparePhotoIndex, setComparePhotoIndex] = useState<
-    Record<string, number>
-  >({});
-  const [compareOpen, setCompareOpen] = useState(false);
+  const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const [toastVisible, setToastVisible] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -417,7 +415,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         shortcutSection === "collection" ||
         shortcutSection === "wishlist" ||
         shortcutSection === "purchases" ||
-        shortcutSection === "shop"
+        shortcutSection === "shop" ||
+        shortcutSection === "storage"
       ) {
         setSection(shortcutSection);
         url.searchParams.delete("section");
@@ -448,6 +447,14 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           `${url.pathname}${url.search}${url.hash}`,
         );
       }
+    }
+
+    try {
+      setOnboardingDismissed(
+        window.localStorage.getItem("bratz_onboarding_dismissed_v1") === "1",
+      );
+    } catch {
+      // Ignore storage access errors
     }
 
     setHydratedLocal(true);
@@ -656,7 +663,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     activeDoll ||
       imageFinderState.open ||
       goalModalOpen ||
-      compareOpen ||
+      helpModalOpen ||
       uploadModalOpen ||
       authModalOpen ||
       prefsModalOpen ||
@@ -718,8 +725,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       setAuthModalOpen(false);
       return true;
     }
-    if (compareOpen) {
-      setCompareOpen(false);
+    if (helpModalOpen) {
+      setHelpModalOpen(false);
       return true;
     }
     if (uploadModalOpen) {
@@ -751,7 +758,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     adminModalOpen,
     prefsModalOpen,
     authModalOpen,
-    compareOpen,
+    helpModalOpen,
     uploadModalOpen,
     goalModalOpen,
     activeDoll,
@@ -1553,25 +1560,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     [syncGoals],
   );
 
-  const toggleCompare = useCallback(
-    (id: string) => {
-      setCompareIds((prev) => {
-        if (prev.includes(id)) {
-          const next = prev.filter((x) => x !== id);
-          if (next.length < 2) setCompareOpen(false);
-          return next;
-        }
-        if (prev.length >= 4) {
-          showToast("Máximo 4 muñecas a la vez en el comparador");
-          return prev;
-        }
-        setComparePhotoIndex((idxMap) => ({ ...idxMap, [id]: 0 }));
-        return [...prev, id];
-      });
-    },
-    [showToast],
-  );
-
   const changeNote = useCallback(
     (id: string, value: string) => {
       const prev = userStateRef.current;
@@ -1958,7 +1946,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       };
       userStateRef.current = next;
       setUserState(next);
-      setCompareIds((cPrev) => cPrev.filter((id) => id !== dollId));
       showToast("Muñeca propia eliminada");
     },
     [user, showToast, runCloudSync],
@@ -2066,6 +2053,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       userStateRef.current = next;
       setUserState(next);
       syncShopState(nextShop);
+      if (patch.enabled === false) {
+        setSection((prevSec) =>
+          prevSec === "storage" ? "collection" : prevSec,
+        );
+      }
       showToast("Configuración de tienda guardada ✓");
     },
     [syncShopState, showToast],
@@ -2079,6 +2071,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       userStateRef.current = next;
       setUserState(next);
       syncShopState(nextShop);
+      if (!enabled) {
+        setSection((prevSec) =>
+          prevSec === "storage" ? "collection" : prevSec,
+        );
+      }
       showToast(
         enabled
           ? "Modo Tienda Propia activado ✓"
@@ -3253,13 +3250,15 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const imageFinderTargetDoll = imageFinderState.dollId
     ? itemById.get(imageFinderState.dollId) || null
     : null;
-  const compareItems = useMemo(
-    () =>
-      compareIds
-        .map((id) => itemById.get(id))
-        .filter((x): x is DollItem => Boolean(x)),
-    [compareIds, itemById],
-  );
+
+  const handleDismissOnboarding = useCallback(() => {
+    setOnboardingDismissed(true);
+    try {
+      window.localStorage.setItem("bratz_onboarding_dismissed_v1", "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const effectiveDollRotation = useMemo(
     () => resolveEffectiveDollRotation(userState.dollRotation, userState.shop),
@@ -3374,32 +3373,16 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
             <button
               type="button"
-              className="mob-top-icon-btn mob-top-accent"
-              aria-label="Subir fotos"
-              title="Subir mis fotos"
+              className={`mob-top-icon-btn ${helpModalOpen ? "active" : ""}`}
+              aria-label="Cómo funciona la app"
+              title="Guía rápida"
               onClick={() => {
                 triggerLightHaptic(6);
-                setUploadModalOpen(true);
+                setHelpModalOpen(true);
               }}
             >
-              <Camera size={16} />
+              <HelpCircle size={16} />
             </button>
-
-            {userState.shop.enabled && (
-              <button
-                type="button"
-                className={`mob-top-icon-btn ${section === "purchases" ? "active" : ""}`}
-                aria-label="Compras del mes"
-                title="Compras por mes"
-                onClick={() => {
-                  triggerLightHaptic(6);
-                  setSection("purchases");
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-              >
-                <CalendarDays size={16} />
-              </button>
-            )}
 
             {isAdmin && (
               <button
@@ -3436,28 +3419,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           <button
             type="button"
             className="btn btn-ghost btn-sm desktop-only-action"
-            title="Cambiar tema visual"
-            onClick={() => setToolsSheetOpen(true)}
+            title="Guía rápida de cómo funciona la app"
+            onClick={() => setHelpModalOpen(true)}
           >
-            <Palette size={14} /> Temas
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm desktop-only-action"
-            title="Subir, generar con IA o gestionar colecciones"
-            onClick={() => openCollectionsModal("library")}
-          >
-            <FolderPlus size={14} /> Colecciones ({activeCollections.length})
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-pink btn-sm desktop-only-action"
-            onClick={() => setUploadModalOpen(true)}
-          >
-            <Camera size={14} /> Subir fotos
-            {userPhotos.length > 0 ? ` (${userPhotos.length})` : ""}
+            <HelpCircle size={14} /> Ayuda
           </button>
 
           {isAdmin && (
@@ -3494,21 +3459,21 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onDismissBanner={pwa.dismissBanner}
       />
 
-      {/* SECTION SWITCHER (CATALOG / COLLECTION / WISHLIST / PURCHASES / SHOP) */}
+      {/* SECTION SWITCHER */}
       <nav className="app-mode-tabs" aria-label="Secciones principales">
         <button
           type="button"
           className={`app-mode-tab ${section === "catalog" ? "active" : ""}`}
           onClick={() => setSection("catalog")}
         >
-          <Compass size={14} /> Archivo
+          <Compass size={14} /> Explorar
         </button>
         <button
           type="button"
           className={`app-mode-tab ${section === "collection" ? "active" : ""}`}
           onClick={() => setSection("collection")}
         >
-          <Heart size={14} /> Mi Colección{" "}
+          <CheckCircle2 size={14} /> Mi Colección{" "}
           <span className="mode-tab-count">{globalOwnedCount}</span>
         </button>
         <button
@@ -3516,7 +3481,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           className={`app-mode-tab ${section === "wishlist" ? "active" : ""}`}
           onClick={() => setSection("wishlist")}
         >
-          <Sparkles size={14} /> Wishlist{" "}
+          <Heart size={14} /> Wishlist{" "}
           <span className="mode-tab-count">{globalWishCount}</span>
         </button>
         <button
@@ -3524,40 +3489,42 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           className={`app-mode-tab ${section === "purchases" ? "active" : ""}`}
           onClick={() => setSection("purchases")}
         >
-          <CalendarDays size={14} /> Compras mes
+          <CalendarDays size={14} /> Compras
           {currentMonthPurchasesSummary.count > 0 && (
             <span className="mode-tab-count">
               {formatCurrency(currentMonthPurchasesSummary.total)}
             </span>
           )}
         </button>
-        {userState.shop.enabled ? (
-          <button
-            type="button"
-            className={`app-mode-tab app-mode-shop ${section === "shop" ? "active" : ""}`}
-            onClick={() => setSection("shop")}
-          >
-            <Store size={14} /> {userState.shop.shopName}
+        <button
+          type="button"
+          className={`app-mode-tab ${userState.shop.enabled ? "app-mode-shop" : ""} ${
+            section === "shop" ? "active" : ""
+          }`}
+          onClick={() => setSection("shop")}
+        >
+          <Store size={14} />{" "}
+          {userState.shop.enabled ? userState.shop.shopName : "Mi Tienda"}
+          {userState.shop.enabled && (
             <span className="mode-tab-count">
               {formatPoints(userState.shop.pointsBalance)}
             </span>
-            {dailyClaimInfo.canClaim && (
-              <span
-                className="mode-tab-dot"
-                title={`+${formatPoints(dailyClaimInfo.pointsAvailable)} disponibles hoy`}
-              />
-            )}
-          </button>
-        ) : (
+          )}
+          {userState.shop.enabled && dailyClaimInfo.canClaim && (
+            <span
+              className="mode-tab-dot"
+              title={`+${formatPoints(dailyClaimInfo.pointsAvailable)} disponibles hoy`}
+            />
+          )}
+        </button>
+        {userState.shop.enabled && (
           <button
             type="button"
-            className="app-mode-tab app-mode-shop-cta"
-            onClick={() => {
-              handleToggleShopEnabled(true);
-              setSection("collection");
-            }}
+            className={`app-mode-tab ${section === "storage" ? "active" : ""}`}
+            onClick={() => setSection("storage")}
           >
-            <Store size={14} /> Activar Tienda Propia
+            <Package size={14} /> Almacén{" "}
+            <span className="mode-tab-count">{storedOwnedCount}</span>
           </button>
         )}
       </nav>
@@ -3683,9 +3650,31 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         </section>
       )}
 
+      {section === "catalog" &&
+        hydratedLocal &&
+        !catalogLoading &&
+        !onboardingDismissed &&
+        globalOwnedCount === 0 &&
+        globalWishCount === 0 && (
+          <OnboardingBanner
+            ownedCount={globalOwnedCount}
+            wishCount={globalWishCount}
+            hasAccount={Boolean(user)}
+            shopEnabled={userState.shop.enabled}
+            onDismiss={handleDismissOnboarding}
+            onOpenHelp={() => setHelpModalOpen(true)}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onSelectSection={setSection}
+          />
+        )}
+
       {/* STICKY GALLERY COMMAND BAR */}
       {section === "catalog" && (
       <section className="toolbar toolbar-compact" aria-label="Búsqueda y filtros">
+        <p className="catalog-intro-hint">
+          Explora el archivo · Pulsa <strong>✓</strong> para Mi Colección,{" "}
+          <strong>♡</strong> para Wishlist, o toca la foto para abrir la ficha.
+        </p>
         {hasMultiBrand && (
           <div
             className="brand-switcher brand-switcher-compact"
@@ -3769,32 +3758,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             )}
           </div>
 
-          <div
-            className="segmented desktop-only-control"
-            role="group"
-            aria-label="Modo de variantes"
-            title="Mostrar variantes juntas o separadas en la galería"
-          >
-            <button
-              type="button"
-              className={
-                preferences.variantDisplayMode === "grouped" ? "active" : ""
-              }
-              onClick={() => handleChangeVariantDisplayMode("grouped")}
-            >
-              Juntas
-            </button>
-            <button
-              type="button"
-              className={
-                preferences.variantDisplayMode === "separated" ? "active" : ""
-              }
-              onClick={() => handleChangeVariantDisplayMode("separated")}
-            >
-              Separadas
-            </button>
-          </div>
-
           <button
             type="button"
             className={`filter-sheet-trigger ${
@@ -3858,7 +3821,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         <CollectionManagerView
           items={items}
           owned={userState.owned}
-          wish={userState.wish}
           fav={userState.fav}
           notes={userState.notes}
           displayStatus={userState.displayStatus}
@@ -3866,23 +3828,12 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           dollRotation={effectiveDollRotation}
           shop={userState.shop}
           availableBrands={availableBrands}
-          collectionsByName={collectionsByName}
           onOpenDoll={(id) => handleOpenDoll(id, 0)}
           onToggleOwned={toggleOwned}
           onToggleFav={toggleFav}
-          onSetDisplayStatus={handleSetDisplayStatus}
-          onBulkSetDisplayStatus={handleBulkSetDisplayStatus}
-          onSetShopPrice={handleSetShopPrice}
-          onBulkSetShopPrices={handleBulkSetShopPrices}
-          onToggleShopEnabled={handleToggleShopEnabled}
-          onOpenShop={() => setSection("shop")}
-          onOpenShopSettings={() => setShopSettingsOpen(true)}
           onGoToCatalog={() => setSection("catalog")}
           onOpenUploadPhotos={() => setUploadModalOpen(true)}
-          onBuySingleInShop={handleOpenSingleShopCheckout}
-          onReturnDollsToStorage={handleReturnDollsToStorage}
-          onOpenWeightedRandom={() => setRandomPickerOpen(true)}
-          onOpenVisualWishlist={() => setSection("wishlist")}
+          onOpenStorage={() => setSection("storage")}
         />
       ) : section === "wishlist" ? (
         <WishlistView
@@ -3941,11 +3892,36 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             setCheckoutItems(purchaseItems);
           }}
           onOpenDoll={(id) => handleOpenDoll(id, 0)}
-          onOpenCollectionManager={() => setSection("collection")}
+          onOpenStorage={() => setSection("storage")}
+          onOpenCollection={() => setSection("collection")}
           onOpenShopSettings={() => setShopSettingsOpen(true)}
           onToggleShopEnabled={handleToggleShopEnabled}
+          onOpenWeightedRandom={() => setRandomPickerOpen(true)}
+        />
+      ) : section === "storage" ? (
+        <StorageRotationView
+          items={items}
+          owned={userState.owned}
+          displayStatus={userState.displayStatus}
+          shopPrices={userState.shopPrices}
+          dollRotation={effectiveDollRotation}
+          shop={userState.shop}
+          availableBrands={availableBrands}
+          collectionsByName={collectionsByName}
+          onOpenDoll={(id) => handleOpenDoll(id, 0)}
+          onSetDisplayStatus={handleSetDisplayStatus}
+          onBulkSetDisplayStatus={handleBulkSetDisplayStatus}
+          onSetShopPrice={handleSetShopPrice}
+          onBulkSetShopPrices={handleBulkSetShopPrices}
+          onCheckoutItems={(purchaseItems) => {
+            setAutoReceiptTx(null);
+            setCheckoutItems(purchaseItems);
+          }}
           onReturnDollsToStorage={handleReturnDollsToStorage}
           onOpenWeightedRandom={() => setRandomPickerOpen(true)}
+          onOpenShop={() => setSection("shop")}
+          onOpenCollection={() => setSection("collection")}
+          onToggleShopEnabled={handleToggleShopEnabled}
         />
       ) : (
       <main className="gallery-main">
@@ -4005,7 +3981,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                 owned={Boolean(userState.owned[item.id])}
                 wish={Boolean(userState.wish[item.id])}
                 fav={Boolean(userState.fav[item.id])}
-                comparing={compareIds.includes(item.id)}
                 inActiveGoal={goalProgress.targetIds.has(item.id)}
                 isCustomGoal={isCustomGoal}
                 showGoalBadge={showGoalBadgesOnCards}
@@ -4016,18 +3991,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                   item.id,
                   userState.displayStatus,
                 )}
-                shopPrice={getEffectiveDollPrice(
-                  item.id,
-                  userState.shopPrices,
-                  userState.shop.defaultDollPrice,
-                )}
                 onOpen={handleOpenDoll}
                 onFindImages={handleOpenImageFinder}
                 onAdminEdit={handleOpenAdminForDoll}
                 onToggleOwned={toggleOwned}
                 onToggleWish={toggleWish}
-                onToggleFav={toggleFav}
-                onToggleCompare={toggleCompare}
                 onToggleCustomGoal={toggleCustomGoalDoll}
               />
             ))}
@@ -4072,7 +4040,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                       owned={Boolean(userState.owned[item.id])}
                       wish={Boolean(userState.wish[item.id])}
                       fav={Boolean(userState.fav[item.id])}
-                      comparing={compareIds.includes(item.id)}
                       inActiveGoal={goalProgress.targetIds.has(item.id)}
                       isCustomGoal={isCustomGoal}
                       showGoalBadge={showGoalBadgesOnCards}
@@ -4083,18 +4050,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                         item.id,
                         userState.displayStatus,
                       )}
-                      shopPrice={getEffectiveDollPrice(
-                        item.id,
-                        userState.shopPrices,
-                        userState.shop.defaultDollPrice,
-                      )}
                       onOpen={handleOpenDoll}
                       onFindImages={handleOpenImageFinder}
                       onAdminEdit={handleOpenAdminForDoll}
                       onToggleOwned={toggleOwned}
                       onToggleWish={toggleWish}
-                      onToggleFav={toggleFav}
-                      onToggleCompare={toggleCompare}
                       onToggleCustomGoal={toggleCustomGoalDoll}
                     />
                   ))}
@@ -4122,55 +4082,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       </main>
       )}
 
-      {/* COMPARE DOCK */}
-      <div
-        className={`compare-dock ${
-          section === "catalog" && compareIds.length > 0 ? "visible" : ""
-        }`}
-        aria-live="polite"
-      >
-        <div className="compare-thumbs">
-          {compareItems.map((item) => (
-            <div
-              key={item.id}
-              className="compare-chip-img"
-              title={`Quitar ${item.title}`}
-              onClick={() => toggleCompare(item.id)}
-            >
-              <img src={item.cover} alt="" referrerPolicy="no-referrer" />
-            </div>
-          ))}
-        </div>
-        <span style={{ fontSize: "0.85rem", fontWeight: 700 }}>
-          {compareIds.length} {compareIds.length === 1 ? "muñeca" : "muñecas"}
-        </span>
-        <button
-          type="button"
-          className="btn btn-pink"
-          onClick={() => {
-            if (compareIds.length < 2) {
-              showToast(
-                "Selecciona al menos 2 muñecas (botón ⇄) para comparar",
-              );
-              return;
-            }
-            setCompareOpen(true);
-          }}
-        >
-          <ArrowLeftRight size={14} /> Comparar
-        </button>
-        <button
-          type="button"
-          className="mini-btn"
-          onClick={() => {
-            setCompareIds([]);
-            setCompareOpen(false);
-          }}
-        >
-          Vaciar
-        </button>
-      </div>
-
       {/* MODALS */}
       <DetailModal
         item={activeDollItem}
@@ -4179,9 +4090,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         owned={Boolean(activeDollItem && userState.owned[activeDollItem.id])}
         wish={Boolean(activeDollItem && userState.wish[activeDollItem.id])}
         fav={Boolean(activeDollItem && userState.fav[activeDollItem.id])}
-        comparing={Boolean(
-          activeDollItem && compareIds.includes(activeDollItem.id),
-        )}
         inActiveGoal={Boolean(
           activeDollItem && goalProgress.targetIds.has(activeDollItem.id),
         )}
@@ -4217,7 +4125,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onToggleOwned={toggleOwned}
         onToggleWish={toggleWish}
         onToggleFav={toggleFav}
-        onToggleCompare={toggleCompare}
         onToggleCustomGoal={toggleCustomGoalDoll}
         onChangeNote={changeNote}
         onChangeDisplayStatus={handleSetDisplayStatus}
@@ -4288,30 +4195,21 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onOpenDoll={(dollId) => handleOpenDoll(dollId, 0)}
       />
 
-      <CompareModal
-        open={compareOpen}
-        items={compareItems}
-        photoIndices={comparePhotoIndex}
-        onClose={() => setCompareOpen(false)}
-        onRemove={toggleCompare}
-        onStepPhoto={(id, delta) => {
-          const item = itemById.get(id);
-          if (!item) return;
-          setComparePhotoIndex((prev) => ({
-            ...prev,
-            [id]:
-              ((prev[id] || 0) + delta + item.images.length) %
-              item.images.length,
-          }));
-        }}
-        onOpenDoll={handleOpenDoll}
-      />
-
       <AuthModal
         open={authModalOpen}
         supabaseConfigured={supabaseConfigured}
         onClose={() => setAuthModalOpen(false)}
         onAuthSuccess={showToast}
+      />
+
+      <QuickHelpModal
+        open={helpModalOpen}
+        shopEnabled={userState.shop.enabled}
+        onClose={() => setHelpModalOpen(false)}
+        onSelectSection={setSection}
+        onOpenUploadPhotos={() => setUploadModalOpen(true)}
+        onOpenGoalModal={() => setGoalModalOpen(true)}
+        onOpenCollections={() => openCollectionsModal("library")}
       />
 
       <PreferencesModal
@@ -4384,8 +4282,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         preferences={preferences}
         cardMin={cardMin}
         section={section}
-        ownedCount={globalOwnedCount}
-        wishCount={globalWishCount}
+        storedCount={storedOwnedCount}
         monthPurchasesCount={currentMonthPurchasesSummary.count}
         monthPurchasesTotal={currentMonthPurchasesSummary.total}
         shop={userState.shop}
@@ -4400,8 +4297,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         }}
         onClose={() => setToolsSheetOpen(false)}
         onSelectSection={setSection}
+        onOpenHelp={() => setHelpModalOpen(true)}
         onOpenShopSettings={() => setShopSettingsOpen(true)}
-        onToggleShopMode={handleToggleShopEnabled}
         onOpenAuth={() => setAuthModalOpen(true)}
         onOpenPreferences={() => setPrefsModalOpen(true)}
         onOpenGoalModal={() => setGoalModalOpen(true)}
@@ -4556,10 +4453,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         <button
           type="button"
           className={`scroll-top-fab ${
-            (section === "catalog" && compareIds.length > 0) ||
-            (section === "shop" && cartIds.length > 0)
-              ? "with-dock"
-              : ""
+            section === "shop" && cartIds.length > 0 ? "with-dock" : ""
           }`}
           aria-label="Volver arriba"
           onClick={() => {
@@ -4588,7 +4482,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           <span className="mob-nav-icon-wrap">
             <Compass size={19} />
           </span>
-          <span>Archivo</span>
+          <span>Explorar</span>
         </button>
 
         <button
@@ -4604,7 +4498,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           }}
         >
           <span className="mob-nav-icon-wrap">
-            <Heart size={19} />
+            <CheckCircle2 size={19} />
             {globalOwnedCount > 0 && (
               <span className="mob-nav-pct">{globalOwnedCount}</span>
             )}
@@ -4612,13 +4506,40 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           <span>Colección</span>
         </button>
 
+        <button
+          type="button"
+          className={`mob-nav-btn ${section === "wishlist" && !toolsSheetOpen ? "active" : ""}`}
+          aria-current={section === "wishlist" ? "page" : undefined}
+          onClick={() => {
+            triggerLightHaptic(6);
+            setSection("wishlist");
+            setFiltersSheetOpen(false);
+            setToolsSheetOpen(false);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        >
+          <span className="mob-nav-icon-wrap">
+            <Heart size={19} />
+            {globalWishCount > 0 && (
+              <span className="mob-nav-dot">{globalWishCount}</span>
+            )}
+          </span>
+          <span>Wishlist</span>
+        </button>
+
         {userState.shop.enabled ? (
           <button
             type="button"
-            className={`mob-nav-btn mob-nav-primary ${section === "shop" && !toolsSheetOpen ? "active" : ""}`}
-            aria-current={section === "shop" ? "page" : undefined}
+            className={`mob-nav-btn ${
+              (section === "shop" || section === "storage") && !toolsSheetOpen
+                ? "active"
+                : ""
+            }`}
+            aria-current={
+              section === "shop" || section === "storage" ? "page" : undefined
+            }
             onClick={() => {
-              triggerLightHaptic(8);
+              triggerLightHaptic(6);
               setSection("shop");
               setFiltersSheetOpen(false);
               setToolsSheetOpen(false);
@@ -4626,54 +4547,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             }}
           >
             <span className="mob-nav-icon-wrap">
-              <Store size={20} />
+              <Store size={19} />
               {dailyClaimInfo.canClaim && <span className="mob-nav-dot">!</span>}
             </span>
             <span>Tienda</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`mob-nav-btn mob-nav-primary ${section === "wishlist" && !toolsSheetOpen ? "active" : ""}`}
-            aria-current={section === "wishlist" ? "page" : undefined}
-            onClick={() => {
-              triggerLightHaptic(8);
-              setSection("wishlist");
-              setFiltersSheetOpen(false);
-              setToolsSheetOpen(false);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          >
-            <span className="mob-nav-icon-wrap">
-              <Sparkles size={20} />
-              {globalWishCount > 0 && (
-                <span className="mob-nav-dot">{globalWishCount}</span>
-              )}
-            </span>
-            <span>Wishlist</span>
-          </button>
-        )}
-
-        {userState.shop.enabled ? (
-          <button
-            type="button"
-            className={`mob-nav-btn ${section === "wishlist" && !toolsSheetOpen ? "active" : ""}`}
-            aria-current={section === "wishlist" ? "page" : undefined}
-            onClick={() => {
-              triggerLightHaptic(6);
-              setSection("wishlist");
-              setFiltersSheetOpen(false);
-              setToolsSheetOpen(false);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          >
-            <span className="mob-nav-icon-wrap">
-              <Sparkles size={19} />
-              {globalWishCount > 0 && (
-                <span className="mob-nav-dot">{globalWishCount}</span>
-              )}
-            </span>
-            <span>Wishlist</span>
           </button>
         ) : (
           <button
@@ -4703,7 +4580,12 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         <button
           type="button"
           className={`mob-nav-btn ${
-            toolsSheetOpen || authModalOpen || prefsModalOpen || shopSettingsOpen || purchaseModalState.open
+            toolsSheetOpen ||
+            helpModalOpen ||
+            authModalOpen ||
+            prefsModalOpen ||
+            shopSettingsOpen ||
+            purchaseModalState.open
               ? "active"
               : ""
           }`}
