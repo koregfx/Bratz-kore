@@ -1,16 +1,11 @@
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  DEFAULT_ADMIN_EMAILS,
+  isEmailInAdminAllowlist,
+} from "./adminAllowlist";
 
-function isEmailInAdminAllowlist(email?: string | null): boolean {
-  if (!email) return false;
-  const raw = process.env["ADMIN_EMAILS"] || "";
-  if (!raw.trim()) return false;
-  const allow = raw
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  return allow.includes(email.trim().toLowerCase());
-}
+export { DEFAULT_ADMIN_EMAILS, isEmailInAdminAllowlist };
 
 export async function checkIsAdminForUser(
   userId: string,

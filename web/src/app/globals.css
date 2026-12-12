@@ -11203,3 +11203,210 @@ select.ctrl,
     padding: 10px 6px;
   }
 }
+
+/* ==========================================================================
+   ADMIN MERGE STAGE, DUPLICATE DETECTOR & VERSION BUILDER
+   ========================================================================== */
+.admin-account-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 600;
+  background: var(--gold-soft);
+  color: var(--gold);
+  border: 1px solid var(--gold-border);
+}
+
+.admin-intro-note {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border-left: 3px solid var(--accent);
+  font-size: 0.81rem;
+  color: var(--ink-2);
+  line-height: 1.4;
+}
+
+.admin-already-merged-alert {
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-already-merged-alert strong {
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+
+.admin-merge-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+.admin-merge-slot {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--rule-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-merge-slot.is-primary {
+  border-color: var(--owned-border);
+  background: color-mix(in srgb, var(--owned-soft) 42%, var(--bg-surface));
+}
+
+.admin-merge-slot.is-duplicate {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-soft) 40%, var(--bg-surface));
+}
+
+.admin-merge-slot.is-empty {
+  border-style: dashed;
+  justify-content: center;
+}
+
+.admin-slot-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+
+.admin-slot-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-slot-body img {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-sm);
+  object-fit: contain;
+  background: var(--media-bg);
+  border: 1px solid var(--rule);
+  flex-shrink: 0;
+}
+
+.admin-slot-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-slot-meta strong {
+  font-size: 0.86rem;
+  color: var(--ink);
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.admin-slot-meta span,
+.admin-slot-meta small {
+  font-size: 0.73rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-merge-swap-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-merge-preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+
+.admin-dup-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.admin-dup-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--bg-surface);
+  flex-wrap: wrap;
+}
+
+.admin-dup-pair-thumbs {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.admin-dup-pair-thumbs img {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: var(--media-bg);
+  border: 1px solid var(--rule-strong);
+}
+
+.admin-dup-pair-thumbs img + img {
+  margin-left: -10px;
+}
+
+.admin-version-principal-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-version-principal-row .ctrl {
+  flex: 1 1 220px;
+}
+
+@media (max-width: 768px) {
+  .admin-merge-stage {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-merge-swap-col {
+    justify-content: flex-start;
+  }
+}

@@ -1378,7 +1378,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   onAdminEdit(item.variantGroupId || item.id);
                 }}
               >
-                <Pencil size={14} /> Editar / Unir / Variantes (Admin)
+                <Pencil size={14} /> Juntar / Versiones / Editar (Admin)
               </button>
             )}
             {item.folder && (

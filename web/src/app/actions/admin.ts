@@ -1,6 +1,7 @@
 "use server";
 
 import { checkIsAdminForUser } from "@/lib/auth/admin";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import type {
@@ -206,6 +207,7 @@ async function getAdminExecutionContext() {
     status: "ok" as const,
     userId: user.id,
     supabase,
+    db: getSupabaseServiceRoleClient() ?? supabase,
   };
 }
 
@@ -247,7 +249,7 @@ export async function saveCatalogOverrideAction(
       updatedAt: new Date().toISOString(),
     };
 
-    const { data, error } = await ctx.supabase
+    const { data, error } = await ctx.db
       .from("catalog_overrides")
       .upsert(
         {
@@ -300,7 +302,7 @@ export async function deleteCatalogOverrideAction(
       return { ok: false, reason: ctx.status };
     }
 
-    const { error } = await ctx.supabase
+    const { error } = await ctx.db
       .from("catalog_overrides")
       .delete()
       .eq("doll_id", dollId);
@@ -348,7 +350,7 @@ export async function mergeDollsAction(payload: {
       return { ok: true, data: [] };
     }
 
-    const { data: existingRows, error: fetchErr } = await ctx.supabase
+    const { data: existingRows, error: fetchErr } = await ctx.db
       .from("catalog_overrides")
       .select("*")
       .in("doll_id", childIds);
@@ -394,7 +396,7 @@ export async function mergeDollsAction(payload: {
       };
     });
 
-    const { data: savedRows, error: upsertErr } = await ctx.supabase
+    const { data: savedRows, error: upsertErr } = await ctx.db
       .from("catalog_overrides")
       .upsert(upsertPayloads, { onConflict: "doll_id" })
       .select("*");

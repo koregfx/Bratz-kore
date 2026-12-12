@@ -170,7 +170,7 @@ import {
   mergeDollsAction,
   saveCatalogOverrideAction,
 } from "@/app/actions/admin";
-import { AdminModal } from "@/components/AdminModal";
+import { AdminModal, type AdminTab } from "@/components/AdminModal";
 import { AuthModal } from "@/components/AuthModal";
 import {
   CollectionsModal,
@@ -287,6 +287,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [adminTargetDollId, setAdminTargetDollId] = useState<string | null>(
     null,
   );
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>("merge");
   const [imageFinderState, setImageFinderState] = useState<{
     open: boolean;
     dollId: string | null;
@@ -580,9 +581,26 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       let isAdmin = false;
       if (initialUserRef.current?.id === authUser.id) {
         isAdmin = Boolean(initialUserRef.current.isAdmin);
-      } else {
-        const res = await checkMyAdminStatusAction();
-        isAdmin = res.isAdmin;
+      }
+      if (!isAdmin) {
+        try {
+          const res = await checkMyAdminStatusAction();
+          isAdmin = res.isAdmin;
+        } catch {
+          isAdmin = false;
+        }
+      }
+      if (!isAdmin) {
+        try {
+          const { data: profileAdminRow } = await supabase
+            .from("profiles")
+            .select("is_admin")
+            .eq("id", authUser.id)
+            .maybeSingle();
+          isAdmin = Boolean(profileAdminRow?.is_admin);
+        } catch {
+          isAdmin = false;
+        }
       }
       if (!active) return;
       const summary: AuthUserSummary = {
@@ -2896,10 +2914,14 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
   const isAdmin = Boolean(user?.isAdmin) || !supabaseConfigured;
 
-  const handleOpenAdminForDoll = useCallback((dollId: string | null) => {
-    setAdminTargetDollId(dollId);
-    setAdminModalOpen(true);
-  }, []);
+  const handleOpenAdminForDoll = useCallback(
+    (dollId: string | null, preferredTab: AdminTab = "merge") => {
+      setAdminTargetDollId(dollId);
+      setAdminInitialTab(preferredTab);
+      setAdminModalOpen(true);
+    },
+    [],
+  );
 
   const handleSaveOverride = useCallback(
     async (record: CatalogOverrideRecord): Promise<boolean> => {
@@ -3429,10 +3451,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             <button
               type="button"
               className="btn btn-admin btn-sm desktop-only-action"
-              title="Panel Admin: editar, unir fichas y variantes"
+              title="Panel Admin: juntar muñecas iguales y crear versiones"
               onClick={() => handleOpenAdminForDoll(null)}
             >
-              <Shield size={14} /> Admin
+              <Shield size={14} /> Panel Admin
               {Object.keys(overrides).length > 0
                 ? ` (${Object.keys(overrides).length})`
                 : ""}
@@ -4347,6 +4369,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         <AdminModal
           open={adminModalOpen}
           initialDollId={adminTargetDollId}
+          initialTab={adminInitialTab}
+          adminEmail={user?.email || ""}
           baseItems={baseCatalogItems}
           overrides={overrides}
           availableBrands={mergedBrands}

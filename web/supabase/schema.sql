@@ -322,16 +322,23 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  normalized_email text := lower(coalesce(new.email, ''));
 begin
-  insert into public.profiles (id, display_name)
+  insert into public.profiles (id, display_name, is_admin)
   values (
     new.id,
     coalesce(
       nullif(trim(new.raw_user_meta_data->>'display_name'), ''),
       split_part(coalesce(new.email, ''), '@', 1)
-    )
+    ),
+    normalized_email = 'koregfx@gmail.com'
   )
-  on conflict (id) do nothing;
+  on conflict (id) do update
+    set is_admin = case
+      when excluded.is_admin then true
+      else public.profiles.is_admin
+    end;
   return new;
 end;
 $$;
@@ -349,10 +356,12 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce(
-    (select p.is_admin from public.profiles p where p.id = auth.uid()),
-    false
-  );
+  select
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'koregfx@gmail.com'
+    or coalesce(
+      (select p.is_admin from public.profiles p where p.id = auth.uid()),
+      false
+    );
 $$;
 
 revoke all on function public.is_current_user_admin() from public, anon;
@@ -390,7 +399,10 @@ create policy "profiles_update_own" on public.profiles
   using (auth.uid() = id)
   with check (
     auth.uid() = id
-    and is_admin = public.is_current_user_admin()
+    and (
+      is_admin = false
+      or public.is_current_user_admin()
+    )
   );
 
 -- Policies: user_doll_states

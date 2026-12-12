@@ -404,13 +404,29 @@ export function applyCatalogOverrides(
     const foldedChildren = foldedChildrenByParent.get(base.id) || [];
     for (const { child, ov: childOv, mode } of foldedChildren) {
       const childSource = childOv.source?.trim() || child.source || "";
+      const childHiddenSrcSet = new Set(childOv.hiddenImageSrcs || []);
       const vLabel =
         childOv.variantLabel?.trim() ||
         inferVariantLabel(child.title, ov?.title || base.title);
       const vId = `merged-${child.id}`;
 
-      const childImgs: CatalogImage[] = child.images
-        .filter((img) => !hiddenSrcSet.has(img.src))
+      const rawChildImages = [
+        ...child.images,
+        ...(childOv.extraImages || []).map((e, idx) => ({
+          src: e.src,
+          thumb: e.thumb || toSmartThumbUrl(e.src),
+          name: e.name || `extra_${idx + 1}.jpg`,
+          provider: e.provider || inferImageProvider(e.src, childSource),
+        })),
+      ];
+
+      const childImgs: CatalogImage[] = rawChildImages
+        .filter(
+          (img) =>
+            Boolean(img?.src) &&
+            !hiddenSrcSet.has(img.src) &&
+            !childHiddenSrcSet.has(img.src),
+        )
         .map((img) => ({
           ...img,
           provider: img.provider || inferImageProvider(img.src, childSource),
@@ -605,4 +621,178 @@ export function applyCatalogOverrides(
   }
 
   return output;
+}
+
+export interface DuplicatePairSuggestion {
+  primary: DollItem;
+  duplicate: DollItem;
+  score: number;
+  reason: string;
+}
+
+function normPlainText(raw: string): string {
+  return (raw || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeCoreTitle(raw: string): string {
+  const withoutYearParens = normPlainText(raw).replace(
+    /\((?:19|20)\d{2}\)/g,
+    " ",
+  );
+  const cleaned = withoutYearParens
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const withoutStandaloneYear = cleaned
+    .replace(/\b(?:19|20)\d{2}\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return withoutStandaloneYear.length >= 4 ? withoutStandaloneYear : cleaned;
+}
+
+function richnessScore(item: DollItem): number {
+  return (
+    item.count * 10 +
+    (item.images.length > 0 ? 5 : 0) +
+    (item.year ? 3 : 0) +
+    (item.generation ? 2 : 0)
+  );
+}
+
+function pickPrimaryPair(a: DollItem, b: DollItem): [DollItem, DollItem] {
+  return richnessScore(b) > richnessScore(a) ? [b, a] : [a, b];
+}
+
+export function findPotentialDuplicatePairs(
+  baseItems: DollItem[],
+  overridesMap: Record<string, CatalogOverrideRecord>,
+  limit = 80,
+): DuplicatePairSuggestion[] {
+  const eligible = baseItems.filter((item) => {
+    const ov = overridesMap[item.id];
+    return !ov?.hidden && !ov?.mergedIntoId;
+  });
+
+  const coreById = new Map<string, string>();
+  const byExactKey = new Map<string, DollItem[]>();
+  const byLineKey = new Map<string, DollItem[]>();
+
+  for (const item of eligible) {
+    const brandKey = normPlainText(item.brand || "");
+    const charKey = normPlainText(item.character);
+    const lineKey = normPlainText(item.line);
+    const core = normalizeCoreTitle(item.title);
+    coreById.set(item.id, core);
+
+    if (core.length >= 3) {
+      const exactKey = `${brandKey}|${charKey}|${core}`;
+      const bucket = byExactKey.get(exactKey) || [];
+      bucket.push(item);
+      byExactKey.set(exactKey, bucket);
+    }
+
+    if (lineKey.length >= 2) {
+      const lKey = `${brandKey}|${charKey}|${lineKey}`;
+      const lBucket = byLineKey.get(lKey) || [];
+      lBucket.push(item);
+      byLineKey.set(lKey, lBucket);
+    }
+  }
+
+  const seenPairs = new Set<string>();
+  const results: DuplicatePairSuggestion[] = [];
+
+  for (const bucket of byExactKey.values()) {
+    if (bucket.length < 2 || bucket.length > 12) continue;
+    for (let i = 0; i < bucket.length; i++) {
+      for (let j = i + 1; j < bucket.length; j++) {
+        const a = bucket[i];
+        const b = bucket[j];
+        const pairKey = a.id < b.id ? `${a.id}::${b.id}` : `${b.id}::${a.id}`;
+        if (seenPairs.has(pairKey)) continue;
+        seenPairs.add(pairKey);
+
+        const [primary, duplicate] = pickPrimaryPair(a, b);
+        const diffSource =
+          (primary.source || "").trim() !== (duplicate.source || "").trim();
+        results.push({
+          primary,
+          duplicate,
+          score: diffSource ? 100 : 98,
+          reason: diffSource
+            ? "Mismo título · distinto proveedor"
+            : "Mismo título",
+        });
+      }
+    }
+  }
+
+  for (const bucket of byLineKey.values()) {
+    if (bucket.length < 2 || bucket.length > 30) continue;
+    for (let i = 0; i < bucket.length; i++) {
+      for (let j = i + 1; j < bucket.length; j++) {
+        const a = bucket[i];
+        const b = bucket[j];
+        const pairKey = a.id < b.id ? `${a.id}::${b.id}` : `${b.id}::${a.id}`;
+        if (seenPairs.has(pairKey)) continue;
+
+        const coreA = coreById.get(a.id) || "";
+        const coreB = coreById.get(b.id) || "";
+        if (!coreA || !coreB) continue;
+
+        let similarity = 0;
+        let reason = "";
+        if (
+          Math.min(coreA.length, coreB.length) >= 8 &&
+          (coreA.includes(coreB) || coreB.includes(coreA))
+        ) {
+          similarity = 0.88;
+          reason = "Título casi idéntico · mismo personaje y línea";
+        } else {
+          const tokensA = new Set(
+            coreA.split(" ").filter((t) => t.length >= 2 || /\d/.test(t)),
+          );
+          const tokensB = new Set(
+            coreB.split(" ").filter((t) => t.length >= 2 || /\d/.test(t)),
+          );
+          if (tokensA.size < 2 || tokensB.size < 2) continue;
+          let intersection = 0;
+          for (const t of tokensA) {
+            if (tokensB.has(t)) intersection++;
+          }
+          const union = tokensA.size + tokensB.size - intersection;
+          const jaccard = union > 0 ? intersection / union : 0;
+          if (intersection >= 2 && jaccard >= 0.72) {
+            similarity = jaccard;
+            reason = "Título muy similar · mismo personaje y línea";
+          }
+        }
+
+        if (similarity > 0) {
+          seenPairs.add(pairKey);
+          const [primary, duplicate] = pickPrimaryPair(a, b);
+          results.push({
+            primary,
+            duplicate,
+            score: Math.round(78 + similarity * 18),
+            reason,
+          });
+        }
+      }
+    }
+  }
+
+  results.sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.primary.count + b.duplicate.count - (a.primary.count + a.duplicate.count) ||
+      a.primary.title.localeCompare(b.primary.title, "es"),
+  );
+
+  return results.slice(0, limit);
 }

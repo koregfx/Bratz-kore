@@ -514,7 +514,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
                       <Shield size={15} />
                       <div>
                         <strong>Panel Admin ({overridesCount})</strong>
-                        <span>Unir fichas, variantes y proveedores</span>
+                        <span>Juntar muñecas iguales y crear versiones</span>
                       </div>
                     </button>
                   )}
