@@ -752,8 +752,7 @@ export async function saveMonthlyBudgetInCloud(
   const clean = sanitizeMonthlyBudget(budget);
   const { error } = await supabase
     .from("profiles")
-    .update({ monthly_budget: clean })
-    .eq("id", userId);
+    .upsert({ id: userId, monthly_budget: clean }, { onConflict: "id" });
 
   if (error) {
     if (isMissingExtendedSchemaError(error)) {

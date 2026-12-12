@@ -147,7 +147,21 @@ try {
   assert.equal(upsertPref.data.display_name, "Kore Local");
   assert.equal(upsertPref.data.theme_accent, "monster");
   assert.equal(upsertPref.data.card_size, 310);
-  stepLog(4, "Usuario puede actualizar sus propias preferencias en profiles");
+
+  const upsertBudget = await userAClient
+    .from("profiles")
+    .upsert(
+      {
+        id: userAId,
+        monthly_budget: 120.5,
+      },
+      { onConflict: "id" },
+    )
+    .select("monthly_budget")
+    .single();
+  assert.ifError(upsertBudget.error);
+  assert.equal(Number(upsertBudget.data.monthly_budget), 120.5);
+  stepLog(4, "Usuario puede actualizar sus propias preferencias y presupuesto en profiles");
 
   // 5. Escritura y lectura en user_doll_states, user_shop_states, user_purchases, user_goals, user_custom_dolls, user_photos
   const dollId = `verify-doll-${runId}`;
@@ -359,9 +373,25 @@ try {
   assert.ifError(rmA.error);
   stepLog(7, "Storage privado user-doll-photos, Signed URLs y RLS por carpeta verificados");
 
-  // 8. catalog_overrides: lectura pública, escritura bloqueada a no-admin
+  // 8. catalog_overrides: lectura pública, escritura bloqueada a no-admin; tablas privadas bloqueadas a anon
   const anonReadOv = await anonClient.from("catalog_overrides").select("doll_id").limit(5);
   assert.ifError(anonReadOv.error);
+
+  for (const privateTable of [
+    "profiles",
+    "user_doll_states",
+    "user_shop_states",
+    "user_purchases",
+    "user_goals",
+    "user_custom_dolls",
+    "user_photos",
+  ]) {
+    const anonPrivateRead = await anonClient.from(privateTable).select("*").limit(1);
+    assert.ok(
+      Boolean(anonPrivateRead.error) || (anonPrivateRead.data?.length ?? 0) === 0,
+      `anon no debe poder leer filas privadas de ${privateTable}`,
+    );
+  }
 
   const nonAdminWriteOv = await userAClient.from("catalog_overrides").insert({
     doll_id: testDollOverrideId,
@@ -371,7 +401,7 @@ try {
     nonAdminWriteOv.error,
     "Usuario sin is_admin no debe poder insertar en catalog_overrides",
   );
-  stepLog(8, "catalog_overrides permite lectura pública y bloquea escritura a usuarios no-admin");
+  stepLog(8, "catalog_overrides permite lectura pública, anon no lee tablas privadas y no-admin no escribe overrides");
 
   // 9. Promoción a admin via service_role y escritura con JWT de admin
   const promoteRes = await serviceClient

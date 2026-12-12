@@ -321,8 +321,9 @@ as $$
   );
 $$;
 
-revoke all on function public.is_current_user_admin() from public;
-grant execute on function public.is_current_user_admin() to authenticated;
+revoke all on function public.is_current_user_admin() from public, anon;
+grant execute on function public.is_current_user_admin() to authenticated, service_role;
+grant execute on function public.set_updated_at() to authenticated, service_role;
 
 -- ============================================================================
 -- Row Level Security (RLS): aislamiento estricto por usuario y rol admin
@@ -338,6 +339,7 @@ alter table public.catalog_overrides enable row level security;
 
 -- Policies: profiles (sin auto-promoción a is_admin)
 drop policy if exists "profiles_owner_all" on public.profiles;
+drop policy if exists "profiles_owner_all_a662f4a3" on public.profiles;
 drop policy if exists "profiles_select_own" on public.profiles;
 create policy "profiles_select_own" on public.profiles
   for select to authenticated
@@ -359,6 +361,7 @@ create policy "profiles_update_own" on public.profiles
 
 -- Policies: user_doll_states
 drop policy if exists "doll_states_all_own" on public.user_doll_states;
+drop policy if exists "doll_states_owner_all_8e8762ee" on public.user_doll_states;
 create policy "doll_states_all_own" on public.user_doll_states
   for all to authenticated
   using (auth.uid() = user_id)
@@ -380,6 +383,7 @@ create policy "purchases_all_own" on public.user_purchases
 
 -- Policies: user_goals
 drop policy if exists "goals_all_own" on public.user_goals;
+drop policy if exists "goals_owner_all_8e8762ee" on public.user_goals;
 create policy "goals_all_own" on public.user_goals
   for all to authenticated
   using (auth.uid() = user_id)
@@ -387,6 +391,7 @@ create policy "goals_all_own" on public.user_goals
 
 -- Policies: user_custom_dolls
 drop policy if exists "custom_dolls_all_own" on public.user_custom_dolls;
+drop policy if exists "custom_dolls_owner_all_8e8762ee" on public.user_custom_dolls;
 create policy "custom_dolls_all_own" on public.user_custom_dolls
   for all to authenticated
   using (auth.uid() = user_id)
@@ -394,6 +399,7 @@ create policy "custom_dolls_all_own" on public.user_custom_dolls
 
 -- Policies: user_photos
 drop policy if exists "photos_all_own" on public.user_photos;
+drop policy if exists "photos_owner_all_8e8762ee" on public.user_photos;
 create policy "photos_all_own" on public.user_photos
   for all to authenticated
   using (auth.uid() = user_id)
@@ -401,11 +407,13 @@ create policy "photos_all_own" on public.user_photos
 
 -- Policies: catalog_overrides (lectura pública, escritura separada solo para admins)
 drop policy if exists "catalog_overrides_public_read" on public.catalog_overrides;
+drop policy if exists "catalog_overrides_public_read_fe8f1189" on public.catalog_overrides;
 create policy "catalog_overrides_public_read" on public.catalog_overrides
   for select to anon, authenticated
   using (true);
 
 drop policy if exists "catalog_overrides_admin_write" on public.catalog_overrides;
+drop policy if exists "catalog_overrides_admin_write_6668a14f" on public.catalog_overrides;
 drop policy if exists "catalog_overrides_admin_insert" on public.catalog_overrides;
 create policy "catalog_overrides_admin_insert" on public.catalog_overrides
   for insert to authenticated
@@ -421,6 +429,46 @@ drop policy if exists "catalog_overrides_admin_delete" on public.catalog_overrid
 create policy "catalog_overrides_admin_delete" on public.catalog_overrides
   for delete to authenticated
   using (public.is_current_user_admin());
+
+-- ============================================================================
+-- Permisos explícitos de esquema y tablas para PostgREST (Supabase API)
+-- ============================================================================
+grant usage on schema public to anon, authenticated, service_role;
+
+revoke all on table public.profiles from anon;
+grant select, insert, update on table public.profiles to authenticated;
+grant all on table public.profiles to service_role;
+
+revoke all on table public.user_doll_states from anon;
+grant select, insert, update, delete on table public.user_doll_states to authenticated;
+grant all on table public.user_doll_states to service_role;
+
+revoke all on table public.user_shop_states from anon;
+grant select, insert, update, delete on table public.user_shop_states to authenticated;
+grant all on table public.user_shop_states to service_role;
+
+revoke all on table public.user_purchases from anon;
+grant select, insert, update, delete on table public.user_purchases to authenticated;
+grant all on table public.user_purchases to service_role;
+
+revoke all on table public.user_goals from anon;
+grant select, insert, update, delete on table public.user_goals to authenticated;
+grant all on table public.user_goals to service_role;
+
+revoke all on table public.user_custom_dolls from anon;
+grant select, insert, update, delete on table public.user_custom_dolls to authenticated;
+grant all on table public.user_custom_dolls to service_role;
+
+revoke all on table public.user_photos from anon;
+grant select, insert, update, delete on table public.user_photos to authenticated;
+grant all on table public.user_photos to service_role;
+
+revoke all on table public.catalog_overrides from anon;
+grant select on table public.catalog_overrides to anon;
+grant select, insert, update, delete on table public.catalog_overrides to authenticated;
+grant all on table public.catalog_overrides to service_role;
+
+notify pgrst, 'reload schema';
 
 -- ============================================================================
 -- Storage bucket privado para fotos personales (1 GB gratis en Supabase Cloud)
