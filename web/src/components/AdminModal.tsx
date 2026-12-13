@@ -2385,9 +2385,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                               type="button"
                               className="mini-btn btn-danger-mini"
                               disabled={busy}
-                              onClick={() => void onDeleteOverride(ov.dollId)}
+                              onClick={() => void (ov.hidden ? onSaveOverride({ ...ov, hidden: false }) : onDeleteOverride(ov.dollId))}
                             >
-                              <RotateCcw size={12} /> Deshacer
+                              <RotateCcw size={12} /> {ov.hidden ? "Restaurar ficha" : "Deshacer"}
                             </button>
                           </div>
                         </div>

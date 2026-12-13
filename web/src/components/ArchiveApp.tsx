@@ -153,6 +153,7 @@ import { StorageRotationView } from "@/components/StorageRotationView";
 import { UploadPhotosModal } from "@/components/UploadPhotosModal";
 import {
   applyCatalogOverrides,
+  buildGalleryRemovalOverride,
   collectAvailableProviders,
   inferImageProvider,
   loadLocalOverrides,
@@ -170,6 +171,7 @@ import {
   mergeDollsAction,
   saveCatalogOverrideAction,
 } from "@/app/actions/admin";
+import { GalleryAdminMenu, type GalleryAdminSelection } from "@/components/GalleryAdminMenu";
 import { AdminModal, type AdminTab } from "@/components/AdminModal";
 import { AuthModal } from "@/components/AuthModal";
 import {
@@ -266,6 +268,9 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [filtersSheetOpen, setFiltersSheetOpen] = useState(false);
   const [toolsSheetOpen, setToolsSheetOpen] = useState(false);
   const [statsAccordionOpen, setStatsAccordionOpen] = useState(false);
+  const [galleryAdminSelection, setGalleryAdminSelection] = useState<GalleryAdminSelection | null>(null);
+  const handleGalleryAdminMenu = useCallback((item: DollItem, x: number, y: number) => setGalleryAdminSelection({ item, x, y }), []);
+  const closeGalleryAdminMenu = useCallback(() => setGalleryAdminSelection(null), []);
   const [section, setSection] = useState<AppSection>("catalog");
   const [shopSettingsOpen, setShopSettingsOpen] = useState(false);
   const [randomPickerOpen, setRandomPickerOpen] = useState(false);
@@ -677,6 +682,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   }, [userState, storageKey, hydratedLocal, user, catalogLoading]);
 
   const anyOverlayOpen = Boolean(
+    galleryAdminSelection ||
     activeDoll ||
       imageFinderState.open ||
       goalModalOpen ||
@@ -695,6 +701,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   );
 
   const closeTopmostOverlay = useCallback((): boolean => {
+    if (galleryAdminSelection) { setGalleryAdminSelection(null); return true; }
     if (imageFinderState.open) {
       setImageFinderState((prev) => ({ ...prev, open: false }));
       return true;
@@ -759,6 +766,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     }
     return false;
   }, [
+    galleryAdminSelection,
     imageFinderState.open,
     checkoutItems,
     randomPickerOpen,
@@ -2908,7 +2916,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const isAdmin = Boolean(user?.isAdmin) || !supabaseConfigured;
 
   useEffect(() => {
-    if (!isAdmin && section === "admin") setSection("catalog");
+    if (!isAdmin) {
+      setGalleryAdminSelection(null);
+      if (section === "admin") setSection("catalog");
+    }
   }, [isAdmin, section]);
 
   const handleOpenAdminForDoll = useCallback(
@@ -4044,6 +4055,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                 onOpen={handleOpenDoll}
                 onFindImages={handleOpenImageFinder}
                 onAdminEdit={handleOpenAdminForDoll}
+                onAdminContextMenu={handleGalleryAdminMenu}
                 onToggleOwned={toggleOwned}
                 onToggleWish={toggleWish}
                 onToggleCustomGoal={toggleCustomGoalDoll}
@@ -4103,6 +4115,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
                       onOpen={handleOpenDoll}
                       onFindImages={handleOpenImageFinder}
                       onAdminEdit={handleOpenAdminForDoll}
+                      onAdminContextMenu={handleGalleryAdminMenu}
                       onToggleOwned={toggleOwned}
                       onToggleWish={toggleWish}
                       onToggleCustomGoal={toggleCustomGoalDoll}
@@ -4133,6 +4146,21 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       )}
 
       {/* MODALS */}
+      {isAdmin && galleryAdminSelection && (
+        <GalleryAdminMenu
+          key={`${galleryAdminSelection.item.id}:${galleryAdminSelection.x}:${galleryAdminSelection.y}`}
+          selection={galleryAdminSelection}
+          candidates={curatedCatalogItems.filter((item) => !overrides[item.id]?.mergedIntoId)}
+          onClose={closeGalleryAdminMenu}
+          onEdit={() => {
+            const item = galleryAdminSelection.item;
+            closeGalleryAdminMenu();
+            handleOpenAdminForDoll(item.isVirtualVariant ? item.variantGroupId || item.id : item.id, item.isVirtualVariant ? "variants" : "meta");
+          }}
+          onMerge={(targetId, mode) => handleMergeDolls(targetId, [{ childDollId: galleryAdminSelection.item.id, mode, variantLabel: mode === "variant" ? galleryAdminSelection.item.variantLabel || galleryAdminSelection.item.title : undefined }])}
+          onRemove={() => handleSaveOverride(buildGalleryRemovalOverride(galleryAdminSelection.item, overrides))}
+        />
+      )}
       <DetailModal
         item={activeDollItem}
         initialPhotoIndex={activeDoll?.photoIdx || 0}

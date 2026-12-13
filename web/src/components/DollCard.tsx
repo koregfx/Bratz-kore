@@ -6,6 +6,7 @@ import {
   Check,
   Heart,
   ImageOff,
+  MoreHorizontal,
   Pencil,
   Search,
   Star,
@@ -33,6 +34,7 @@ interface DollCardProps {
   onOpen: (id: string) => void;
   onFindImages?: (item: DollItem) => void;
   onAdminEdit?: (id: string) => void;
+  onAdminContextMenu?: (item: DollItem, x: number, y: number) => void;
   onToggleOwned: (id: string) => void;
   onToggleWish: (id: string) => void;
   onToggleCustomGoal: (id: string) => void;
@@ -57,6 +59,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
     onOpen,
     onFindImages,
     onAdminEdit,
+    onAdminContextMenu,
     onToggleOwned,
     onToggleWish,
     onToggleCustomGoal,
@@ -94,6 +97,12 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
         className={`doll-card ${owned ? "is-owned" : ""} ${
           inActiveGoal && showGoalBadge ? "is-in-goal" : ""
         } ${item.hover && !imgFailed ? "has-hover" : ""}`}
+        onContextMenu={(event) => {
+          if (!isAdmin || !onAdminContextMenu || item.isCustomDoll) return;
+          event.preventDefault(); event.stopPropagation();
+          const bounds = event.currentTarget.getBoundingClientRect();
+          onAdminContextMenu(item, event.clientX || bounds.left + 16, event.clientY || bounds.top + 16);
+        }}
         onClick={() => onOpen(item.id)}
       >
         <div className="card-media">
@@ -217,11 +226,17 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
               <button
                 type="button"
                 className="icon-btn card-action-secondary"
-                title="Editar / Unir / Variantes (Admin)"
-                aria-label="Editar en Admin"
-                onClick={() => onAdminEdit(item.variantGroupId || item.id)}
+                title="Acciones de administrador"
+                aria-label={`Acciones de administrador para ${item.title}`}
+                aria-haspopup="menu"
+                onClick={(event) => {
+                  if (onAdminContextMenu) {
+                    const bounds = event.currentTarget.getBoundingClientRect();
+                    onAdminContextMenu(item, bounds.left, bounds.bottom + 4);
+                  } else onAdminEdit(item.variantGroupId || item.id);
+                }}
               >
-                <Pencil size={13} />
+                {onAdminContextMenu ? <MoreHorizontal size={15} /> : <Pencil size={13} />}
               </button>
             )}
           </div>

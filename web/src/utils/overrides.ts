@@ -310,6 +310,23 @@ function buildVirtualVariantCard(
   };
 }
 
+// Catalog deletions remain reversible through the admin override history.
+export function buildGalleryRemovalOverride(
+  item: DollItem,
+  overrides: Record<string, CatalogOverrideRecord>,
+): CatalogOverrideRecord {
+  const id = item.isVirtualVariant ? item.variantGroupId || item.id : item.id;
+  const existing = overrides[id];
+  const record: CatalogOverrideRecord = existing ? { ...existing } : {
+    dollId: id, extraImages: [], hiddenImageSrcs: [], customVariants: [],
+  };
+  if (item.isVirtualVariant) {
+    const variantId = item.id.slice(`${id}::var::`.length);
+    return { ...record, customVariants: record.customVariants.filter((variant) => variant.id !== variantId) };
+  }
+  return { ...record, hidden: true };
+}
+
 // Reserved IDs let new catalog entries use the existing public, admin-writable
 // overrides table, including local mode, without changing the database schema.
 export const ADMIN_DOLL_PREFIX = "admin-doll:";

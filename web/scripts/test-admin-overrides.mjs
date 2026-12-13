@@ -332,3 +332,33 @@ test("admin-created dolls participate in merges and variants without duplicating
   const included = overridesMod.includeAdminCreatedDolls([child], overrides);
   assert.equal(overridesMod.includeAdminCreatedDolls(included, overrides).length, 2);
 });
+
+
+test("gallery removal hides catalog entries while preserving their edits and supports restoration", () => {
+  const item = makeDoll({ id: "gallery-doll" });
+  const original = makeEmptyOv(item.id, { title: "Edited title", extraImages: [{ src: "https://example.com/extra.jpg", name: "extra" }] });
+  const removed = overridesMod.buildGalleryRemovalOverride(item, { [item.id]: original });
+  assert.equal(removed.hidden, true);
+  assert.equal(removed.title, original.title);
+  assert.deepEqual(removed.extraImages, original.extraImages);
+  assert.equal(original.hidden, false);
+  assert.deepEqual(overridesMod.applyCatalogOverrides([item], { [item.id]: removed }), []);
+  assert.equal(overridesMod.applyCatalogOverrides([item], { [item.id]: { ...removed, hidden: false } }).length, 1);
+  assert.equal(overridesMod.buildGalleryRemovalOverride(item, {}).dollId, item.id);
+});
+
+test("removing a virtual version preserves the main doll and other versions", () => {
+  const parent = makeDoll({ id: "parent" });
+  const variants = ["v1", "v2"].map((id) => ({ id, label: id, images: [{ src: `https://example.com/${id}.jpg`, name: id }], displayBehavior: "separated" }));
+  const original = makeEmptyOv(parent.id, { customVariants: variants });
+  const virtual = { ...parent, id: "parent::var::v1", variantGroupId: parent.id, isVirtualVariant: true };
+  const removed = overridesMod.buildGalleryRemovalOverride(virtual, { parent: original });
+  assert.equal(removed.dollId, parent.id);
+  assert.equal(removed.hidden, false);
+  assert.deepEqual(removed.customVariants.map((variant) => variant.id), ["v2"]);
+  assert.equal(original.customVariants.length, 2);
+  const result = overridesMod.applyCatalogOverrides([parent], { parent: removed });
+  assert.ok(result.some((item) => item.id === parent.id));
+  assert.ok(result.some((item) => item.id === "parent::var::v2"));
+  assert.equal(result.some((item) => item.id === virtual.id), false);
+});
