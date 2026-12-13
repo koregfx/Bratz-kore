@@ -1,0 +1,395 @@
+/* Shared phone layouts. Colors and shapes continue to come from the active theme. */
+@media (max-width: 768px) {
+  .app-shell, .modal-shell, .side-sheet, .details-pane {
+    min-width: 0;
+  }
+
+  /* Controls remain readable and don't trigger iOS input zoom. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select, textarea {
+    font-size: 16px;
+    max-width: 100%;
+  }
+
+  .btn, .mini-btn, .status-toggle {
+    min-height: 44px;
+  }
+
+  .btn {
+    gap: 7px;
+    padding: 10px 12px;
+    font-size: .85rem;
+    line-height: 1.35;
+    white-space: normal;
+  }
+
+  .upload-tab, .check-row, .mob-top-pill {
+    min-height: 44px;
+  }
+
+  .mob-top-icon-btn, .img-finder-check, .img-finder-zoom-btn {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+
+  .btn > svg, .mini-btn > svg, .status-toggle > svg {
+    flex-shrink: 0;
+  }
+
+  .search-box, .search-box input,
+  .goal-inline-search, .goal-inline-search input {
+    min-width: 0;
+  }
+
+  /* The photo and its details form one vertical page, with a persistent close control. */
+  .modal-shell {
+    position: relative;
+    overscroll-behavior-y: contain;
+    scroll-padding-top: 72px;
+  }
+
+  .modal-shell .viewer-pane {
+    display: contents;
+  }
+
+  .modal-shell .viewer-topbar {
+    flex-wrap: nowrap;
+    min-height: 60px;
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+  }
+
+  .modal-shell .viewer-topbar > .viewer-controls:first-child {
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+
+  .modal-shell .viewer-topbar .pill-provider-viewer {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .65rem;
+  }
+
+  .modal-shell .viewer-topbar .pill-variant,
+  .modal-shell .viewer-topbar .pill-user-photo {
+    display: none;
+  }
+
+  .modal-shell .viewer-mobile-tools {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .modal-shell .viewer-mobile-tools .mini-btn {
+    padding: 8px;
+    font-size: .72rem;
+  }
+
+  .modal-shell .mobile-only-close {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+
+  .modal-shell .stage {
+    height: clamp(240px, 42dvh, 420px);
+    min-height: 240px;
+    flex-shrink: 0;
+  }
+
+  .modal-shell .stage-nav {
+    width: 44px;
+    height: 44px;
+  }
+
+  .modal-shell .viewer-subbar {
+    padding: 8px 12px;
+    flex-shrink: 0;
+  }
+
+  .modal-shell .filmstrip {
+    padding: 8px 12px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .modal-shell .filmstrip-item {
+    flex-basis: 48px;
+    height: 48px;
+  }
+
+  /* Upload and search live together below the photo instead of appearing twice. */
+  .modal-shell .filmstrip-add {
+    display: none;
+  }
+
+  .modal-shell .details-pane {
+    padding: 20px 16px 0;
+    gap: 20px;
+    overflow: visible;
+    max-height: none;
+  }
+
+  .details-title {
+    font-size: 1.3rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .details-pane .clickable-tags {
+    gap: 6px 12px;
+    margin-top: -8px;
+  }
+
+  .details-pane .tag-link {
+    max-width: 100%;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 3px 0;
+    font-size: .75rem;
+    line-height: 1.5;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .details-pane button.tag-link {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    min-height: 32px;
+  }
+
+  .details-pane .status-grid {
+    gap: 8px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .details-pane .status-toggle {
+    min-width: 0;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 4px;
+    font-size: .75rem;
+    line-height: 1.25;
+  }
+
+  .details-pane .status-toggle svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  /* No shared horizontal row between explanatory text and photo actions. */
+  .detail-upload-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .detail-upload-card .detail-goal-info {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .detail-goal-info > div {
+    min-width: 0;
+  }
+
+  .detail-goal-info strong {
+    white-space: normal;
+    overflow: visible;
+    font-size: .9rem;
+    line-height: 1.4;
+  }
+
+  .detail-goal-info span {
+    margin-top: 4px;
+    font-size: .8rem;
+    line-height: 1.5;
+  }
+
+  .detail-upload-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .detail-upload-actions .btn {
+    width: 100%;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .detail-upload-actions .detail-find-images {
+    grid-column: 1 / -1;
+    order: 2;
+  }
+
+  .detail-goal-card {
+    padding: 12px;
+    align-items: flex-start;
+  }
+
+  .detail-goal-card > .mini-btn {
+    flex-shrink: 0;
+  }
+
+  .note-box label {
+    margin-bottom: 8px;
+    font-size: .85rem;
+  }
+
+  .note-box textarea {
+    min-height: 100px;
+    padding: 12px;
+    line-height: 1.5;
+  }
+
+  .detail-tech-disclosure summary {
+    font-size: .8rem;
+    min-height: 48px;
+  }
+
+  .details-links {
+    gap: 8px;
+  }
+
+  .details-links .btn {
+    min-width: 0;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .details-pane .detail-mobile-sticky-nav {
+    margin: 0 -16px;
+    padding: 10px 16px max(12px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .detail-shop-head, .detail-shop-price-row, .user-photo-bar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .detail-shop-price-input, .user-photo-bar .caption-input {
+    min-width: 0;
+    flex: 1 1 160px;
+  }
+
+  .meta-val {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Shared dialogs: long titles and accounts must not squeeze their actions. */
+  .goal-modal-header, .side-sheet-header {
+    gap: 12px;
+    padding: 14px 16px;
+    align-items: flex-start;
+  }
+
+  .goal-modal-title-wrap, .goal-modal-title-wrap > div,
+  .side-sheet-header > div, .img-finder-title-row {
+    min-width: 0;
+  }
+
+  .goal-modal-title-wrap {
+    flex: 1;
+    gap: 10px;
+  }
+
+  .goal-modal-title-wrap h2, .side-sheet-header h2 {
+    font-size: 1.1rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .goal-modal-title-wrap p, .side-sheet-header p {
+    font-size: .8rem;
+    line-height: 1.45;
+  }
+
+  .goal-modal-header .close-modal, .side-sheet-header .close-modal {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+  }
+
+  .side-sheet-body {
+    gap: 14px;
+  }
+
+  .tools-action-btn {
+    min-height: 62px;
+    padding: 14px 12px;
+  }
+
+  .tools-action-btn > div {
+    min-width: 0;
+  }
+
+  .tools-action-btn strong, .tools-action-btn span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+
+  .img-finder-input-wrap, .img-finder-inline-query {
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .img-finder-form, .img-finder-quick-query-row {
+    flex-wrap: wrap;
+  }
+
+  .img-finder-form > .btn {
+    flex: 1 1 120px;
+    justify-content: center;
+  }
+
+  .cm-search-row > *, .wl-toolbar-row > *, .shop-toolbar > * {
+    min-width: 0;
+  }
+
+  .app-shell .card-quick-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: calc(100% - 12px);
+  }
+}
+
+@media (max-width: 380px) {
+  .modal-shell .viewer-topbar .pill-provider-viewer {
+    display: none;
+  }
+
+  .cm-search-row, .wl-toolbar-row, .shop-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .top-bar {
+    flex-wrap: wrap;
+  }
+
+  .top-bar-left {
+    flex-basis: 100%;
+  }
+
+  .top-bar-actions, .mobile-top-actions {
+    width: 100%;
+  }
+
+  .mobile-top-actions {
+    justify-content: flex-end;
+  }
+}

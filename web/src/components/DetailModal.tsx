@@ -450,8 +450,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               )}
               <button
                 type="button"
-                className="mini-btn"
+                className="mini-btn viewer-backdrop-toggle"
                 title="Cambiar fondo del visor"
+                aria-label={`Cambiar fondo del visor. Actual: ${backdrop === "white" ? "blanco" : backdrop === "dark" ? "oscuro" : "transparente"}`}
                 onClick={() => {
                   const order: BackdropMode[] = ["white", "dark", "check"];
                   const nextIdx = (order.indexOf(backdrop) + 1) % order.length;
@@ -966,6 +967,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             <button
               type="button"
               className={`status-toggle ${owned ? "active-owned" : ""}`}
+              aria-pressed={owned}
               onClick={() => onToggleOwned(item.id)}
             >
               <Check size={15} /> La tengo
@@ -973,6 +975,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             <button
               type="button"
               className={`status-toggle ${wish ? "active-wish" : ""}`}
+              aria-pressed={wish}
               onClick={() => onToggleWish(item.id)}
             >
               <Heart size={15} /> Wishlist
@@ -980,6 +983,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             <button
               type="button"
               className={`status-toggle ${fav ? "active-fav" : ""}`}
+              aria-pressed={fav}
               onClick={() => onToggleFav(item.id)}
             >
               <Star size={15} /> Favorita
@@ -1003,17 +1007,17 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               <Camera size={16} />
               <div>
                 <strong>Mis fotos ({userPhotoCount})</strong>
-                <span>Sube o haz una foto real de esta pieza</span>
+                <span>Añade fotos de tu muñeca o busca imágenes online.</span>
               </div>
             </div>
             <div className="detail-upload-actions">
               {onOpenImageFinder && (
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm detail-find-images"
                   onClick={() => onOpenImageFinder(item)}
                 >
-                  <Search size={14} /> Buscar online
+                  <Search size={14} /> Buscar imágenes
                 </button>
               )}
               <button
@@ -1026,11 +1030,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               </button>
               <button
                 type="button"
-                className="btn btn-pink btn-sm"
+                className="btn btn-pink btn-sm detail-upload-primary"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
               >
-                <ImagePlus size={14} /> {uploading ? "Subiendo..." : "Subir"}
+                <ImagePlus size={14} /> {uploading ? "Subiendo..." : "Subir fotos"}
               </button>
             </div>
             <input
@@ -1311,7 +1315,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
           <div className="note-box">
             <label htmlFor="dollNote">
-              Notas personales (se guardan en este navegador)
+              Notas personales
             </label>
             <textarea
               id="dollNote"
@@ -1378,7 +1382,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   onAdminEdit(item.variantGroupId || item.id);
                 }}
               >
-                <Pencil size={14} /> Juntar / Versiones / Editar (Admin)
+                <Pencil size={14} /> Administrar ficha
               </button>
             )}
             {item.folder && (
@@ -1392,7 +1396,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             )}
             {item.url && (
               <a
-                className="btn btn-pink"
+                className="btn btn-ghost detail-source-link"
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"

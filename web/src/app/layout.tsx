@@ -14,6 +14,7 @@ import {
   Space_Grotesk,
 } from "next/font/google";
 import "./globals.css";
+import "./mobile.css";
 
 const newsreader = Newsreader({
   subsets: ["latin"],
