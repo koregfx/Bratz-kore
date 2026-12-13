@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ArrowLeftRight,
   Check,
   ChevronDown,
@@ -33,6 +34,8 @@ import type {
 } from "@/types";
 import { norm } from "@/utils/catalog";
 import {
+  ADMIN_DOLL_PREFIX,
+  includeAdminCreatedDolls,
   findPotentialDuplicatePairs,
   inferImageProvider,
   inferVariantLabel,
@@ -40,10 +43,11 @@ import {
 } from "@/utils/overrides";
 import { ImageFinderModal } from "@/components/ImageFinderModal";
 
-export type AdminTab = "merge" | "variants" | "meta" | "images" | "summary";
+export type AdminTab = "create" | "merge" | "variants" | "meta" | "images" | "summary";
 
 interface AdminModalProps {
   open: boolean;
+  embedded?: boolean;
   initialDollId: string | null;
   initialTab?: AdminTab;
   adminEmail?: string;
@@ -154,10 +158,11 @@ function findMergeCandidates(params: {
 
 export const AdminModal: React.FC<AdminModalProps> = ({
   open,
+  embedded = false,
   initialDollId,
   initialTab = "merge",
   adminEmail,
-  baseItems,
+  baseItems: catalogBaseItems,
   overrides,
   availableBrands,
   availableProviders,
@@ -170,7 +175,24 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   onDeleteOverride,
   onMergeDolls,
 }) => {
+  const baseItems = useMemo(() => includeAdminCreatedDolls(catalogBaseItems, overrides), [catalogBaseItems, overrides]);
+  const [createError, setCreateError] = useState("");
+  const [newDoll, setNewDoll] = useState({ title: "", brand: "", character: "", line: "", year: "", generation: "", type: "Muñeca", source: "", image: "" });
   const [tab, setTab] = useState<AdminTab>(initialTab);
+  const [mobileScreen, setMobileScreen] = useState<"home" | "picker" | "editor">(initialDollId ? "editor" : "home");
+  const mobileHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  const chooseTask = (task: AdminTab) => {
+    setTab(task);
+    setPickerQuery("");
+    setMobileScreen(task === "create" || task === "summary" ? "editor" : "picker");
+  };
+
+  useEffect(() => {
+    if (open && window.matchMedia("(max-width: 820px)").matches) {
+      mobileHeadingRef.current?.focus();
+    }
+  }, [open, mobileScreen, tab]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [pickerQuery, setPickerQuery] = useState("");
   const [mergeQuery, setMergeQuery] = useState("");
@@ -236,6 +258,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
     if (justOpened) {
       setTab(initialTab);
+      setMobileScreen(initialDollId ? "editor" : "home");
       setMergeCandidateId("");
       setDuplicatePanelOpen(false);
       if (initialDollId && baseById.has(initialDollId)) {
@@ -376,15 +399,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   // Picker list for choosing which item to edit
   const filteredPickerItems = useMemo(() => {
     const q = norm(pickerQuery.trim());
-    if (!q) return baseItems.slice(0, 80);
-    return baseItems
-      .filter((d) =>
-        norm(
-          `${d.title} ${d.brand || ""} ${d.character} ${d.line} ${d.source || ""} ${d.year || ""}`,
-        ).includes(q),
-      )
-      .slice(0, 80);
-  }, [baseItems, pickerQuery]);
+    const matching = q ? baseItems.filter((d) => {
+      const ov = overrides[d.id];
+      return norm(`${ov?.title || d.title} ${ov?.brand || d.brand || ""} ${ov?.character || d.character} ${ov?.line || d.line} ${ov?.source || d.source || ""} ${ov?.year || d.year || ""}`).includes(q);
+    }) : baseItems;
+    const selected = matching.find((item) => item.id === selectedId);
+    return selected ? [selected, ...matching.filter((item) => item.id !== selectedId).slice(0, 79)] : matching.slice(0, 80);
+  }, [baseItems, pickerQuery, selectedId, overrides]);
 
   const overrideList = useMemo(
     () =>
@@ -660,20 +681,37 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     </div>
   );
 
+  const renderNewDollField = (field: keyof typeof newDoll, label: string, type: "text" | "url" | "number") => (
+    <label>{label}
+      <input className="ctrl" type={type} value={newDoll[field]}
+        required={field === "title" || field === "brand"}
+        min={field === "year" ? 1900 : undefined} max={field === "year" ? 2100 : undefined}
+        step={field === "year" ? 1 : undefined}
+        pattern={field === "image" ? "https?://.*" : undefined}
+        list={field === "brand" ? "admin-collections-datalist" : field === "source" ? "admin-providers-datalist" : undefined}
+        onChange={(e) => setNewDoll((prev) => ({ ...prev, [field]: e.target.value }))} />
+    </label>
+  );
+
+  const taskLabels: Record<AdminTab, string> = {
+    create: "Nueva muñeca", meta: "Editar datos", images: "Gestionar fotos",
+    variants: "Crear versiones", merge: "Unir duplicados", summary: "Historial de cambios",
+  };
+
   const mergedParent =
     draft?.mergedIntoId ? baseById.get(draft.mergedIntoId) || null : null;
 
   return (
     <div
-      className="modal-backdrop open"
-      role="dialog"
-      aria-modal="true"
+      className={embedded ? "admin-page" : "modal-backdrop open"}
+      role={embedded ? "region" : "dialog"}
+      aria-modal={embedded ? undefined : true}
       aria-label="Panel de Administración del Catálogo"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!embedded && e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="admin-modal-shell">
+      <div className={`admin-modal-shell admin-screen-${mobileScreen} ${embedded ? "admin-page-shell" : ""}`}>
         <datalist id="admin-collections-datalist">
           {availableBrands.map((b) => (
             <option key={b} value={b} />
@@ -685,20 +723,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           ))}
         </datalist>
 
-        <div className="goal-modal-header">
+        <div className="goal-modal-header admin-desktop-header">
           <div className="goal-modal-title-wrap">
             <span className="goal-icon-badge admin-badge-icon">
               <Shield size={19} />
             </span>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <h2>Panel Admin · Editor de Catálogo</h2>
+                <h2>Administrar catálogo</h2>
                 {adminEmail && (
                   <span className="admin-account-pill">{adminEmail}</span>
                 )}
               </div>
               <p>
-                Junta muñecas iguales en una sola ficha o crea versiones
+                Crea muñecas, edita sus datos, junta fichas y gestiona versiones
                 {isLocalOnly
                   ? " (guardado local en este navegador)"
                   : " (Supabase en la nube)"}
@@ -711,27 +749,74 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => {
-                  onClose();
+                  if (!embedded) onClose();
                   onOpenCollectionsModal();
                 }}
               >
                 <Layers size={14} /> Colecciones
               </button>
             )}
-            <button
+            {!embedded && <button
               type="button"
               className="close-modal"
               aria-label="Cerrar panel admin"
               onClick={onClose}
             >
               <X size={18} />
-            </button>
+            </button>}
           </div>
+        </div>
+
+        <div className="admin-mobile-header">
+          {mobileScreen !== "home" && (
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+              onClick={() => setMobileScreen("home")}><ArrowLeft size={16} /> Volver</button>
+          )}
+          <h2 ref={mobileHeadingRef} tabIndex={-1}>
+            {mobileScreen === "home" ? "Administrar" : taskLabels[tab]}
+          </h2>
+          {!embedded && <button type="button" className="close-modal" aria-label="Cerrar administración" onClick={onClose}><X size={18} /></button>}
+        </div>
+
+        <div className="admin-mobile-home">
+          <p>¿Qué quieres hacer?</p>
+          <div className="admin-task-list">
+            {([
+              ["create", Plus, "Nueva muñeca", "Añade una muñeca al catálogo."],
+              ["meta", Pencil, "Editar una muñeca", "Cambia su nombre, colección y otros datos."],
+              ["images", ImagePlus, "Añadir o cambiar fotos", "Busca imágenes y elige una portada."],
+            ] as const).map(([task, Icon, title, description]) => (
+              <button type="button" key={task} className="admin-task-card" onClick={() => chooseTask(task)}>
+                <Icon size={22} /><span><strong>{title}</strong><small>{description}</small></span>
+              </button>
+            ))}
+          </div>
+          <details className="admin-more-tools">
+            <summary>Más herramientas</summary>
+            <div className="admin-task-list">
+              {([
+                ["variants", Layers, "Crear versiones", "Gestiona variantes de una muñeca."],
+                ["merge", GitMerge, "Unir duplicados", "Junta fichas de la misma muñeca."],
+                ["summary", ListChecks, "Historial de cambios", "Consulta y deshaz cambios del catálogo."],
+              ] as const).map(([task, Icon, title, description]) => (
+                <button type="button" key={task} className="admin-task-card" onClick={() => chooseTask(task)}>
+                  <Icon size={20} /><span><strong>{title}</strong><small>{description}</small></span>
+                </button>
+              ))}
+              {onOpenCollectionsModal && <button type="button" className="admin-task-card" onClick={onOpenCollectionsModal}>
+                <Layers size={20} /><span><strong>Gestionar colecciones</strong><small>Organiza las colecciones del catálogo.</small></span>
+              </button>}
+            </div>
+          </details>
         </div>
 
         <div className="admin-layout">
           {/* LEFT: ITEM PICKER */}
           <aside className="admin-sidebar">
+            <button type="button" className="btn btn-pink admin-desktop-create" onClick={() => setTab("create")}>
+              <Plus size={16} /> Nueva muñeca
+            </button>
+            <p className="admin-mobile-picker-hint">Selecciona la muñeca que quieres {tab === "merge" ? "conservar como ficha principal" : tab === "variants" ? "usar como principal" : "editar"}.</p>
             <div className="goal-inline-search" style={{ width: "100%" }}>
               <Search size={14} />
               <input
@@ -739,10 +824,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 style={{ width: "100%" }}
                 value={pickerQuery}
                 onChange={(e) => setPickerQuery(e.target.value)}
-                placeholder="Buscar muñeca principal..."
+                aria-label="Buscar muñeca por nombre, personaje o colección"
+                placeholder="Buscar muñeca..."
               />
             </div>
 
+            {filteredPickerItems.length === 0 && <p className="kbd-hint" role="status">No hay muñecas con ese nombre. Prueba otro término.</p>}
             <div className="admin-picker-list">
               {filteredPickerItems.map((item) => {
                 const ov = overrides[item.id];
@@ -754,11 +841,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     className={`goal-doll-pick ${isSelected ? "selected" : ""}`}
                     onClick={() => {
                       setSelectedId(item.id);
-                      if (tab === "summary") setTab("merge");
+                      setMobileScreen("editor");
+                      if (tab === "summary" || tab === "create") setTab("meta");
                     }}
                   >
                     <img
-                      src={item.cover}
+                      src={ov?.coverOverride || item.cover || undefined}
                       alt=""
                       loading="lazy"
                       referrerPolicy="no-referrer"
@@ -828,10 +916,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </button>
             </div>
 
-            {selectedBase && draft && tab !== "summary" && (
+            {selectedBase && draft && tab !== "summary" && tab !== "create" && (
               <div className="admin-selected-banner">
                 <img
-                  src={draft.coverOverride || selectedBase.cover}
+                  src={draft.coverOverride || selectedBase.cover || undefined}
                   alt=""
                   referrerPolicy="no-referrer"
                 />
@@ -843,7 +931,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     {selectedBase.count} fotos · {selectedBase.source || "—"}
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div className="admin-selected-actions" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {overrides[selectedBase.id] && (
                     <button
                       type="button"
@@ -851,13 +939,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       disabled={busy}
                       onClick={() => void onDeleteOverride(selectedBase.id)}
                     >
-                      <RotateCcw size={13} /> Restaurar
+                      <RotateCcw size={13} /> {selectedBase.id.startsWith(ADMIN_DOLL_PREFIX) ? "Eliminar muñeca" : "Restaurar"}
                     </button>
                   )}
                   {(tab === "meta" || tab === "images") && (
                     <button
                       type="button"
-                      className="btn btn-pink btn-sm"
+                      className="btn btn-pink btn-sm admin-desktop-save"
                       disabled={busy}
                       onClick={() => void handleSaveCurrent()}
                     >
@@ -866,7 +954,60 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     </button>
                   )}
                 </div>
+                <button type="button" className="btn btn-ghost btn-sm admin-mobile-change" disabled={busy}
+                  onClick={() => setMobileScreen("picker")}>Cambiar muñeca</button>
               </div>
+            )}
+
+            {tab === "create" && (
+              <form className="admin-pane-scroll admin-create-form" onSubmit={async (event) => {
+                event.preventDefault();
+                if (busy) return;
+                setCreateError("");
+                if (!newDoll.title.trim() || !newDoll.brand.trim()) {
+                  setCreateError("Indica el nombre y la colección de la muñeca."); return;
+                }
+                const record = buildEmptyOverride(`${ADMIN_DOLL_PREFIX}${crypto.randomUUID()}`);
+                Object.assign(record, {
+                  title: newDoll.title.trim(), brand: newDoll.brand.trim(),
+                  character: newDoll.character.trim() || null, line: newDoll.line.trim() || null,
+                  year: newDoll.year ? Number(newDoll.year) : null,
+                  generation: newDoll.generation.trim() || null, type: newDoll.type.trim() || "Muñeca",
+                  source: newDoll.source.trim() || "Administración",
+                  coverOverride: newDoll.image.trim() || null,
+                  extraImages: newDoll.image.trim() ? [{ src: newDoll.image.trim(), name: newDoll.title.trim(), provider: newDoll.source.trim() || "Administración" }] : [],
+                });
+                setBusy(true);
+                try {
+                  if (await onSaveOverride(record)) {
+                    setSelectedId(record.dollId); setTab("meta"); setMobileScreen("editor");
+                    setNewDoll({ title: "", brand: "", character: "", line: "", year: "", generation: "", type: "Muñeca", source: "", image: "" });
+                  } else setCreateError("No se pudo crear la muñeca. Revisa el aviso e inténtalo de nuevo.");
+                } catch {
+                  setCreateError("No se pudo crear la muñeca. Inténtalo de nuevo.");
+                } finally { setBusy(false); }
+              }}>
+                <h3>Nueva muñeca</h3>
+                <p className="admin-intro-note">Añade una ficha al catálogo. Después podrás editar sus datos, añadir fotos y crear versiones.</p>
+                <div className="admin-create-fields">
+                  {renderNewDollField("title", "Nombre", "text")}
+                  {renderNewDollField("brand", "Colección / marca", "text")}
+                  {renderNewDollField("image", "URL de imagen (opcional)", "url")}
+                </div>
+                <details className="admin-optional-fields">
+                  <summary>Más datos (opcional)</summary>
+                  <div className="admin-create-fields">
+                    {renderNewDollField("character", "Personaje", "text")}
+                    {renderNewDollField("line", "Línea", "text")}
+                    {renderNewDollField("year", "Año", "number")}
+                    {renderNewDollField("generation", "Generación", "text")}
+                    {renderNewDollField("type", "Tipo", "text")}
+                    {renderNewDollField("source", "Proveedor / fuente", "text")}
+                  </div>
+                </details>
+                {createError && <p role="alert">{createError}</p>}
+                <button type="submit" className="btn btn-pink" disabled={busy}><Plus size={16} /> {busy ? "Creando..." : "Crear muñeca"}</button>
+              </form>
             )}
 
             {/* TAB 1: MERGE DUPLICATE DOLLS */}
@@ -923,7 +1064,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       </span>
                       <div className="admin-slot-body">
                         <img
-                          src={draft.coverOverride || selectedBase.cover}
+                          src={draft.coverOverride || selectedBase.cover || undefined}
                           alt=""
                           referrerPolicy="no-referrer"
                         />
@@ -1241,7 +1382,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         return (
                           <div key={item.id} className="admin-merged-row">
                             <img
-                              src={item.cover}
+                              src={ov?.coverOverride || item.cover || undefined}
                               alt=""
                               referrerPolicy="no-referrer"
                             />
@@ -1328,7 +1469,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       return (
                         <div key={item.id} className="admin-merged-row">
                           <img
-                            src={item.cover}
+                            src={ov?.coverOverride || item.cover || undefined}
                             alt=""
                             referrerPolicy="no-referrer"
                           />
@@ -2234,7 +2375,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                               className="mini-btn"
                               onClick={() => {
                                 setSelectedId(ov.dollId);
-                                setTab("merge");
+                                setTab("meta");
+                                setMobileScreen("editor");
                               }}
                             >
                               Abrir
@@ -2253,6 +2395,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     })}
                   </div>
                 )}
+              </div>
+            )}
+            {selectedBase && draft && (tab === "meta" || tab === "images") && (
+              <div className="admin-mobile-savebar">
+                <button type="button" className="btn btn-pink" disabled={busy} onClick={() => void handleSaveCurrent()}>
+                  <Save size={16} /> {busy ? "Guardando..." : "Guardar cambios"}
+                </button>
               </div>
             )}
           </div>

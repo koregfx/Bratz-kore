@@ -310,11 +310,35 @@ function buildVirtualVariantCard(
   };
 }
 
+// Reserved IDs let new catalog entries use the existing public, admin-writable
+// overrides table, including local mode, without changing the database schema.
+export const ADMIN_DOLL_PREFIX = "admin-doll:";
+
+export function includeAdminCreatedDolls(
+  baseItems: DollItem[],
+  overrides: Record<string, CatalogOverrideRecord>,
+): DollItem[] {
+  const ids = new Set(baseItems.map((item) => item.id));
+  const created: DollItem[] = [];
+  for (const ov of Object.values(overrides)) {
+    if (!ov.dollId.startsWith(ADMIN_DOLL_PREFIX) || ids.has(ov.dollId)) continue;
+    created.push({
+      id: ov.dollId, title: ov.title?.trim() || "Muñeca sin nombre", brand: ov.brand || undefined,
+      character: ov.character || "Sin personaje", line: ov.line || "Sin línea",
+      type: ov.type || "Muñeca", year: ov.year, generation: ov.generation || undefined,
+      source: ov.source || "Administración", badges: [], tags: [],
+      url: "", folder: "", cover: "", hover: "", count: 0, images: [],
+    });
+  }
+  return [...baseItems, ...created];
+}
+
 export function applyCatalogOverrides(
   baseItems: DollItem[],
   overridesMap: Record<string, CatalogOverrideRecord>,
   options?: { variantDisplayMode?: VariantDisplayMode },
 ): DollItem[] {
+  baseItems = includeAdminCreatedDolls(baseItems, overridesMap);
   const globalMode: VariantDisplayMode =
     options?.variantDisplayMode === "separated" ? "separated" : "grouped";
 

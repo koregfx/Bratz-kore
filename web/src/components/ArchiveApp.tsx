@@ -260,7 +260,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
-  const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [collectionsModalOpen, setCollectionsModalOpen] = useState(false);
   const [collectionsInitialTab, setCollectionsInitialTab] =
     useState<CollectionsTab>("library");
@@ -685,7 +684,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       uploadModalOpen ||
       authModalOpen ||
       prefsModalOpen ||
-      adminModalOpen ||
       collectionsModalOpen ||
       filtersSheetOpen ||
       toolsSheetOpen ||
@@ -730,10 +728,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       setCollectionsModalOpen(false);
       return true;
     }
-    if (adminModalOpen) {
-      setAdminModalOpen(false);
-      return true;
-    }
     if (prefsModalOpen) {
       setPrefsModalOpen(false);
       setPreviewTheme(null);
@@ -773,7 +767,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     filtersSheetOpen,
     toolsSheetOpen,
     collectionsModalOpen,
-    adminModalOpen,
     prefsModalOpen,
     authModalOpen,
     helpModalOpen,
@@ -2914,11 +2907,17 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
 
   const isAdmin = Boolean(user?.isAdmin) || !supabaseConfigured;
 
+  useEffect(() => {
+    if (!isAdmin && section === "admin") setSection("catalog");
+  }, [isAdmin, section]);
+
   const handleOpenAdminForDoll = useCallback(
     (dollId: string | null, preferredTab: AdminTab = "merge") => {
       setAdminTargetDollId(dollId);
       setAdminInitialTab(preferredTab);
-      setAdminModalOpen(true);
+      setActiveDoll(null);
+      setToolsSheetOpen(false);
+      setSection("admin");
     },
     [],
   );
@@ -3451,10 +3450,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             <button
               type="button"
               className="btn btn-admin btn-sm desktop-only-action"
-              title="Panel Admin: juntar muñecas iguales y crear versiones"
+              title="Administrar el catálogo y crear muñecas"
               onClick={() => handleOpenAdminForDoll(null)}
             >
-              <Shield size={14} /> Panel Admin
+              <Shield size={14} /> Administrar
               {Object.keys(overrides).length > 0
                 ? ` (${Object.keys(overrides).length})`
                 : ""}
@@ -3547,6 +3546,13 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           >
             <Package size={14} /> Almacén{" "}
             <span className="mode-tab-count">{storedOwnedCount}</span>
+          </button>
+        )}
+        {isAdmin && (
+          <button type="button" className={`app-mode-tab ${section === "admin" ? "active" : ""}`}
+            aria-current={section === "admin" ? "page" : undefined}
+            onClick={() => handleOpenAdminForDoll(null)}>
+            <Shield size={14} /> Administrar
           </button>
         )}
       </nav>
@@ -3839,7 +3845,29 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       )}
 
       {/* MAIN CONTENT BY SECTION */}
-      {section === "collection" ? (
+      {section === "admin" ? (
+        isAdmin ? (
+          <AdminModal
+            open
+            embedded
+            initialDollId={adminTargetDollId}
+            initialTab={adminInitialTab}
+            adminEmail={user?.email || ""}
+            baseItems={baseCatalogItems}
+            overrides={overrides}
+            availableBrands={mergedBrands}
+            availableProviders={availableProviders}
+            variantDisplayMode={preferences.variantDisplayMode}
+            isLocalOnly={!supabaseConfigured}
+            onClose={() => setSection("catalog")}
+            onChangeVariantDisplayMode={handleChangeVariantDisplayMode}
+            onOpenCollectionsModal={() => openCollectionsModal("library")}
+            onSaveOverride={handleSaveOverride}
+            onDeleteOverride={handleDeleteOverride}
+            onMergeDolls={handleMergeDolls}
+          />
+        ) : null
+      ) : section === "collection" ? (
         <CollectionManagerView
           items={items}
           owned={userState.owned}
@@ -4364,27 +4392,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           }))
         }
       />
-
-      {isAdmin && (
-        <AdminModal
-          open={adminModalOpen}
-          initialDollId={adminTargetDollId}
-          initialTab={adminInitialTab}
-          adminEmail={user?.email || ""}
-          baseItems={baseCatalogItems}
-          overrides={overrides}
-          availableBrands={mergedBrands}
-          availableProviders={availableProviders}
-          variantDisplayMode={preferences.variantDisplayMode}
-          isLocalOnly={!supabaseConfigured}
-          onClose={() => setAdminModalOpen(false)}
-          onChangeVariantDisplayMode={handleChangeVariantDisplayMode}
-          onOpenCollectionsModal={() => openCollectionsModal("library")}
-          onSaveOverride={handleSaveOverride}
-          onDeleteOverride={handleDeleteOverride}
-          onMergeDolls={handleMergeDolls}
-        />
-      )}
 
       <RfidCheckoutModal
         open={Boolean(checkoutItems)}

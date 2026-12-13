@@ -293,3 +293,42 @@ test("findPotentialDuplicatePairs detects exact & near-duplicate dolls while ski
   assert.equal(pairs[0].duplicate.id, "yasmin-1");
   assert.equal(pairs[0].score, 100);
 });
+
+
+test("admin-created dolls survive override serialization and support editing, hiding and deletion", () => {
+  const id = `${overridesMod.ADMIN_DOLL_PREFIX}test`;
+  const record = makeEmptyOv(id, {
+    title: "Nueva Cloe", brand: "Bratz", character: "Cloe", line: "Nueva línea", year: 2026,
+    coverOverride: "https://example.com/new.jpg",
+    extraImages: [{ src: "https://example.com/new.jpg", name: "new.jpg" }],
+  });
+  const saved = JSON.parse(JSON.stringify({ [id]: record }));
+  const result = overridesMod.applyCatalogOverrides([], saved);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, id);
+  assert.equal(result[0].title, "Nueva Cloe");
+  assert.equal(result[0].brand, "Bratz");
+  assert.equal(result[0].year, 2026);
+  assert.equal(result[0].cover, record.coverOverride);
+  assert.equal(result[0].images.length, 1);
+  assert.equal(overridesMod.applyCatalogOverrides([], { [id]: { ...record, title: null } })[0].title, "Muñeca sin nombre");
+  assert.equal(overridesMod.applyCatalogOverrides([], { [id]: { ...record, title: "Cloe editada" } })[0].title, "Cloe editada");
+  assert.deepEqual(overridesMod.applyCatalogOverrides([], { [id]: { ...record, hidden: true } }), []);
+  assert.deepEqual(overridesMod.applyCatalogOverrides([], {}), []);
+  assert.deepEqual(overridesMod.applyCatalogOverrides([], { orphan: makeEmptyOv("orphan", { title: "Not a new doll" }) }), []);
+});
+
+test("admin-created dolls participate in merges and variants without duplicating cards or photos", () => {
+  const id = `${overridesMod.ADMIN_DOLL_PREFIX}parent`;
+  const child = makeDoll({ id: "child" });
+  const parent = makeEmptyOv(id, { title: "Nueva muñeca", brand: "Bratz", customVariants: [{ id: "v1", label: "Variante", images: [{ src: "https://example.com/variant.jpg", name: "variant.jpg" }], displayBehavior: "separated" }] });
+  const overrides = { [id]: parent, child: makeEmptyOv("child", { mergedIntoId: id, mergeMode: "images" }) };
+  const result = overridesMod.applyCatalogOverrides([child], overrides);
+  assert.equal(result.length, 2);
+  const main = result.find((item) => item.id === id);
+  assert.ok(main);
+  assert.equal(main.images.filter((image) => image.src === child.images[0].src).length, 1);
+  assert.ok(result.some((item) => item.isVirtualVariant));
+  const included = overridesMod.includeAdminCreatedDolls([child], overrides);
+  assert.equal(overridesMod.includeAdminCreatedDolls(included, overrides).length, 2);
+});
