@@ -1,3 +1,4 @@
+import publicationDates from "./publicationDates.json";
 import type {
   CatalogData,
   CatalogImage,
@@ -319,7 +320,8 @@ export function mergeCatalogSources(params: {
     const brandName = (item.brand || fallbackBrand).trim();
     const cid = builtInIdByName.get(brandName) || slugifyId(brandName);
     const arr = builtInItemBuckets.get(cid) || [];
-    arr.push(item);
+    const releaseDate = item.releaseDate ?? (publicationDates as Record<string, string>)[item.id];
+    arr.push(releaseDate ? { ...item, releaseDate, year: Number(releaseDate.slice(0, 4)) } : item);
     builtInItemBuckets.set(cid, arr);
   }
   for (const col of builtInCols) {
@@ -571,7 +573,9 @@ function normalizeImportedItem(
     normalizeText(raw.tipo) ||
     "Artículo";
 
-  const year = parseYear(raw.year ?? raw.anio ?? raw.ano);
+  const date = normalizeText(raw.releaseDate ?? raw.release_date);
+  const releaseDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date) ? date : undefined;
+  const year = releaseDate ? Number(date.slice(0, 4)) : parseYear(raw.year ?? raw.anio ?? raw.ano);
   const generation =
     normalizeText(raw.generation) ||
     normalizeText(raw.generacion) ||
@@ -700,6 +704,7 @@ function normalizeImportedItem(
     line,
     type,
     year,
+    releaseDate,
     generation,
     source,
     badges,

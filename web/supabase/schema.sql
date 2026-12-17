@@ -250,6 +250,7 @@ create table if not exists public.catalog_overrides (
   line text,
   type text,
   year integer,
+  release_date date,
   generation text,
   source text,
   badges jsonb,

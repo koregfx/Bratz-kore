@@ -568,7 +568,7 @@ export const AddPurchaseModal: React.FC<AddPurchaseModalProps> = ({
       className="modal-backdrop modal-top open apm-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={editingPurchase ? "Editar compra" : "Registrar compra"}
+      aria-label={prefillDoll ? "Datos de compra" : editingPurchase ? "Editar compra" : "Registrar compra"}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -581,7 +581,7 @@ export const AddPurchaseModal: React.FC<AddPurchaseModalProps> = ({
               <Receipt size={20} />
             </span>
             <div>
-              <h2>{editingPurchase ? "Editar compra" : "Registrar compra"}</h2>
+              <h2>{prefillDoll ? "Datos de compra" : editingPurchase ? "Editar compra" : "Registrar compra"}</h2>
               <p>
                 {editingPurchase
                   ? "Actualiza el importe, tienda, estado o fecha de este registro"
@@ -1359,7 +1359,7 @@ export const AddPurchaseModal: React.FC<AddPurchaseModalProps> = ({
               )}
               <button type="submit" className="btn btn-pink apm-submit-btn">
                 <Check size={16} />
-                {editingPurchase ? "Guardar cambios" : "Registrar compra"}
+                {prefillDoll ? "Guardar datos" : editingPurchase ? "Guardar cambios" : "Registrar compra"}
               </button>
             </div>
           </div>

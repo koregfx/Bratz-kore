@@ -218,6 +218,7 @@ export function buildStandaloneItemFromBase(
 
   return {
     ...base,
+    releaseDate: ov?.releaseDate || (ov?.year && ov.year !== base.year ? null : base.releaseDate),
     title: ov?.title?.trim() || base.title,
     brand: ov?.brand?.trim() || base.brand,
     character: ov?.character?.trim() || base.character,
@@ -289,6 +290,7 @@ function buildVirtualVariantCard(
     ...parentCard,
     id: `${parentCard.id}::var::${cv.id}`,
     title: `${parentCard.title} · ${cv.label}`,
+    releaseDate: cv.year && cv.year !== parentCard.year ? null : parentCard.releaseDate,
     year: cv.year !== undefined && cv.year !== null ? cv.year : parentCard.year,
     source:
       providers.length > 1
@@ -343,7 +345,7 @@ export function includeAdminCreatedDolls(
     created.push({
       id: ov.dollId, title: ov.title?.trim() || "Muñeca sin nombre", brand: ov.brand || undefined,
       character: ov.character || "Sin personaje", line: ov.line || "Sin línea",
-      type: ov.type || "Muñeca", year: ov.year, generation: ov.generation || undefined,
+      type: ov.type || "Muñeca", year: ov.year, releaseDate: ov.releaseDate, generation: ov.generation || undefined,
       source: ov.source || "Administración", badges: [], tags: [],
       url: "", folder: "", cover: "", hover: "", count: 0, images: [],
     });
@@ -580,6 +582,7 @@ export function applyCatalogOverrides(
 
     const parentCard: DollItem = {
       ...base,
+      releaseDate: ov?.releaseDate || (ov?.year && ov.year !== base.year ? null : base.releaseDate),
       title: ov?.title?.trim() || base.title,
       brand: ov?.brand?.trim() || base.brand,
       character: ov?.character?.trim() || base.character,

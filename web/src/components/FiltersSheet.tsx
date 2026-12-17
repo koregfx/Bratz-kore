@@ -582,10 +582,10 @@ export const FiltersSheet: React.FC<FiltersSheetProps> = ({
                   <option value="title-asc">Título: A → Z</option>
                   <option value="title-desc">Título: Z → A</option>
                   {sortedYears.length > 0 && (
-                    <option value="year-desc">Año: Más recientes</option>
+                    <option value="year-desc">Publicación: Más recientes</option>
                   )}
                   {sortedYears.length > 0 && (
-                    <option value="year-asc">Año: Más antiguos</option>
+                    <option value="year-asc">Publicación: Más antiguos</option>
                   )}
                   <option value="photos-desc">Más fotos primero</option>
                   <option value="character">Por Personaje</option>

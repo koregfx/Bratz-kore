@@ -17,6 +17,7 @@ import { getBrandShortLabel, getCollectionAccentColor } from "../utils/collectio
 
 interface DollCardProps {
   item: DollItem;
+  hideActions?: boolean;
   showBrand?: boolean;
   collectionsByName?: Map<string, CollectionDefinition>;
   isAdmin?: boolean;
@@ -42,6 +43,7 @@ interface DollCardProps {
 export const DollCard: React.FC<DollCardProps> = React.memo(
   ({
     item,
+    hideActions = false,
     showBrand = false,
     collectionsByName,
     isAdmin = false,
@@ -97,10 +99,14 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
           inActiveGoal && showGoalBadge ? "is-in-goal" : ""
         } ${item.hover && !imgFailed ? "has-hover" : ""}`}
         onContextMenu={(event) => {
-          if (!isAdmin || !onAdminContextMenu || item.isCustomDoll) return;
+          if (hideActions || !isAdmin || !onAdminContextMenu || item.isCustomDoll) return;
           event.preventDefault(); event.stopPropagation();
           const bounds = event.currentTarget.getBoundingClientRect();
           onAdminContextMenu(item, event.clientX || bounds.left + 16, event.clientY || bounds.top + 16);
+        }}
+        tabIndex={hideActions ? 0 : undefined}
+        onKeyDown={(event) => {
+          if (hideActions && event.key === "Enter") onOpen(item.id);
         }}
         onClick={() => onOpen(item.id)}
       >
@@ -141,7 +147,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
             <div className="img-fallback">
               <ImageOff size={26} />
               <span>Sin vista previa</span>
-              {onFindImages && (
+              {!hideActions && onFindImages && (
                 <button
                   type="button"
                   className="mini-btn img-fallback-btn"
@@ -180,7 +186,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
             />
           )}
 
-          <div
+          {!hideActions && <div
             className="card-quick-actions"
             onClick={(e) => e.stopPropagation()}
           >
@@ -220,7 +226,7 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
                 {onAdminContextMenu ? <MoreHorizontal size={15} /> : <Pencil size={13} />}
               </button>
             )}
-          </div>
+          </div>}
         </div>
 
         <div className="card-body">
@@ -260,8 +266,8 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
               {note}
             </div>
           )}
-          <DollActions item={item} owned={owned} wish={wish}
-            onToggleOwned={onToggleOwned} onToggleWish={onToggleWish} />
+          {!hideActions && <DollActions item={item} owned={owned} wish={wish}
+            onToggleOwned={onToggleOwned} onToggleWish={onToggleWish} />}
         </div>
       </article>
     );

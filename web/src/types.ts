@@ -81,6 +81,7 @@ export interface CustomVariantInput {
 }
 
 export interface CatalogOverrideRecord {
+  releaseDate?: string | null;
   dollId: string;
   title?: string | null;
   brand?: string | null;
@@ -104,6 +105,7 @@ export interface CatalogOverrideRecord {
 }
 
 export interface DollItem {
+  releaseDate?: string | null;
   id: string;
   title: string;
   brand?: string;

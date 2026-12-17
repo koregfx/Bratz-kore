@@ -1,5 +1,7 @@
 "use client";
 
+import type { MonthlyPurchaseRecord } from "@/types";
+import { formatCurrency as purchaseAmount, formatShortPurchaseDate, getPurchaseConditionLabel } from "@/utils/purchases";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
@@ -81,7 +83,8 @@ interface DetailModalProps {
   onBuyInShop?: (dollId: string) => void;
   onReturnToStorage?: (dollId: string) => void;
   onUpdateWishlistMeta?: (dollId: string, patch: Partial<WishlistItemMeta>) => void;
-  onMarkAcquiredWithPurchase?: (doll: DollItem) => void;
+  purchases: MonthlyPurchaseRecord[];
+  onPurchaseDetails: (doll: DollItem, record?: MonthlyPurchaseRecord) => void;
   onUploadPhotos: (
     dollId: string,
     files: FileList | File[],
@@ -132,7 +135,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   onBuyInShop,
   onReturnToStorage,
   onUpdateWishlistMeta,
-  onMarkAcquiredWithPurchase,
+  purchases,
+  onPurchaseDetails,
   onUploadPhotos,
   onDeleteUserPhoto,
   onUpdateUserPhotoCaption,
@@ -143,6 +147,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   onOpenGoalModal,
   onCopyFolder,
 }) => {
+  const [editingPhotos, setEditingPhotos] = useState(false);
   const [photoIdx, setPhotoIdx] = useState(0);
   const [selectedVariantId, setSelectedVariantId] = useState<string>("all");
   const [selectedProvider, setSelectedProvider] = useState<string>("all");
@@ -171,6 +176,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    setEditingPhotos(false);
     if (!item) return;
     const clamped = Math.max(
       0,
@@ -208,7 +214,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   }, [item, activeImages.length, photoIdx]);
 
   useEffect(() => {
-    if (!item || suspended) return;
+    if (!item || suspended || editingPhotos) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -241,7 +247,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [item, suspended, activeImages.length, onStepDoll]);
+  }, [item, suspended, editingPhotos, activeImages.length, onStepDoll]);
 
   useEffect(() => {
     const strip = filmstripRef.current;
@@ -314,6 +320,49 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       setUploading(false);
     }
   };
+
+  if (editingPhotos) {
+    return (
+      <div className="modal-backdrop open" role="dialog" aria-modal="true" aria-label="Gestionar mis fotos">
+        <section style={{ width: "100%", height: "100%", overflowY: "auto", background: "var(--bg, white)", padding: "clamp(16px, 4vw, 56px)" }}>
+          <div style={{ maxWidth: 1120, margin: "auto" }}>
+            <button type="button" className="btn btn-ghost" onClick={() => setEditingPhotos(false)}>← Volver a la ficha</button>
+            <h2>{item.title}</h2>
+            <p>Mis fotos ({userPhotoCount})</p>
+            <button type="button" className="btn btn-pink" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
+              <Camera size={16} /> {uploading ? "Subiendo…" : "Añadir fotos"}
+            </button>
+            <input ref={fileInputRef} type="file" accept="image/*" multiple hidden onChange={(event) => {
+              const files = Array.from(event.target.files || []);
+              event.target.value = "";
+              void handleFiles(files);
+            }} />
+            {!userPhotoCount && <p>Añade fotos de tu muñeca para elegir una portada y escribir pies de foto.</p>}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 20, marginTop: 24 }}>
+              {item.images.map((photo) => {
+                const id = photo.userPhotoId;
+                if (!photo.isUserPhoto || !id) return null;
+                const cover = id === customCoverPhotoId;
+                return (
+                  <article key={id} style={{ display: "grid", gap: 12, minWidth: 0 }}>
+                    <img src={photo.src} alt={photo.caption || item.title} style={{ width: "100%", height: "38vh", objectFit: "contain", borderRadius: 16, background: "#8881" }} />
+                    <input className="ctrl" aria-label="Pie de foto" placeholder="Añade un pie de foto" value={photo.caption || ""}
+                      onChange={(event) => onUpdateUserPhotoCaption(id, event.target.value)} />
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button type="button" className={cover ? "mini-btn active" : "mini-btn"} onClick={() => onSetCustomCover(item.id, cover ? null : id)}>
+                        {cover ? "★ Quitar portada" : "Usar como portada"}
+                      </button>
+                      <button type="button" className="mini-btn" onClick={() => { if (window.confirm("¿Eliminar esta foto?")) onDeleteUserPhoto(id); }}>Eliminar</button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -945,7 +994,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             )}
             {item.year && (
               <span className="tag-link" style={{ cursor: "default" }}>
-                Año: {item.year}
+                {item.releaseDate ? "Publicación: " + item.releaseDate.split("-").reverse().join("/") : "Año: " + item.year}
               </span>
             )}
             <span className="tag-link" style={{ cursor: "default" }}>
@@ -990,18 +1039,28 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             </button>
           </div>
 
-          {onMarkAcquiredWithPurchase && (
-            <button
-              type="button"
-              className="btn btn-pink"
-              style={{ width: "100%", justifyContent: "center" }}
-              onClick={() => {
+          {owned && (
+            <section className="purchase-details" style={{ display: "grid", gap: 10 }}>
+              <strong><ShoppingBag size={14} /> Datos de compra</strong>
+              {purchases.filter((record) => record.dollId === item.id).map((record) => (
+                <div key={record.id}>
+                  <strong>{purchaseAmount(record.price, record.currency)}</strong>
+                  {" · "}{formatShortPurchaseDate(record.purchaseDate)}
+                  <div>{[record.store, record.condition && getPurchaseConditionLabel(record.condition)].filter(Boolean).join(" · ")}</div>
+                  {record.note && <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{record.note}</p>}
+                  <button type="button" className="mini-btn" onClick={() => {
+                    onClose();
+                    onPurchaseDetails(item, record);
+                  }}>Editar datos</button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-ghost" onClick={() => {
                 onClose();
-                onMarkAcquiredWithPurchase(item);
-              }}
-            >
-              <ShoppingBag size={14} /> Registrar compra
-            </button>
+                onPurchaseDetails(item);
+              }}>
+                {purchases.some((record) => record.dollId === item.id) ? "Añadir otra compra" : "Añadir datos de compra"}
+              </button>
+            </section>
           )}
 
           {(item.adminNotes || activeVariantObj?.notes) && (
@@ -1025,6 +1084,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               </div>
             </div>
             <div className="detail-upload-actions">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingPhotos(true)}>
+                Gestionar mis fotos
+              </button>
               {onOpenImageFinder && (
                 <button
                   type="button"

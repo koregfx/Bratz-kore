@@ -381,8 +381,8 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
               <option value="price-asc">Precio objetivo: menor a mayor</option>
               <option value="price-desc">Precio objetivo: mayor a menor</option>
               <option value="title-asc">Título: A → Z</option>
-              <option value="year-asc">Año: más antiguas primero</option>
-              <option value="year-desc">Año: recientes</option>
+              <option value="year-asc">Publicación: más antiguas primero</option>
+              <option value="year-desc">Publicación: recientes</option>
             </select>
 
           </div>

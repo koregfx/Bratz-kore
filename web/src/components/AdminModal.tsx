@@ -184,7 +184,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     (overrides[b.id]?.year ?? b.year ?? 0) - (overrides[a.id]?.year ?? a.year ?? 0) ||
     a.title.localeCompare(b.title, "es")), [catalogBaseItems, overrides]);
   const [createError, setCreateError] = useState("");
-  const [newDoll, setNewDoll] = useState({ title: "", brand: "", character: "", line: "", year: "", generation: "", type: "Muñeca", source: "", image: "" });
+  const [newDoll, setNewDoll] = useState({ title: "", brand: "", character: "", line: "", year: "", releaseDate: "", generation: "", type: "Muñeca", source: "", image: "" });
   const [showUsers, setShowUsers] = useState(false);
   const [tab, setTab] = useState<AdminTab>(initialTab);
   const [mobileScreen, setMobileScreen] = useState<"home" | "picker" | "editor">(initialDollId ? "editor" : "home");
@@ -735,7 +735,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     </a>
   );
 
-  const renderNewDollField = (field: keyof typeof newDoll, label: string, type: "text" | "url" | "number") => (
+  const renderNewDollField = (field: keyof typeof newDoll, label: string, type: "text" | "url" | "number" | "date") => (
     <label>{label}
       <input className="ctrl" type={type} value={newDoll[field]}
         required={field === "title" || field === "brand"}
@@ -1048,6 +1048,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 Object.assign(record, {
                   title: newDoll.title.trim(), brand: newDoll.brand.trim(),
                   character: newDoll.character.trim() || null, line: newDoll.line.trim() || null,
+                  releaseDate: newDoll.releaseDate || null,
                   year: newDoll.year ? Number(newDoll.year) : null,
                   generation: newDoll.generation.trim() || null, type: newDoll.type.trim() || "Muñeca",
                   source: newDoll.source.trim() || "Administración",
@@ -1058,7 +1059,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 try {
                   if (await onSaveOverride(record)) {
                     setSelectedId(record.dollId); setTab("meta"); setMobileScreen("editor");
-                    setNewDoll({ title: "", brand: "", character: "", line: "", year: "", generation: "", type: "Muñeca", source: "", image: "" });
+                    setNewDoll({ title: "", brand: "", character: "", line: "", year: "", releaseDate: "", generation: "", type: "Muñeca", source: "", image: "" });
                   } else setCreateError("No se pudo crear la muñeca. Revisa el aviso e inténtalo de nuevo.");
                 } catch {
                   setCreateError("No se pudo crear la muñeca. Inténtalo de nuevo.");
@@ -1077,6 +1078,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     {renderNewDollField("character", "Personaje", "text")}
                     {renderNewDollField("line", "Línea", "text")}
                     {renderNewDollField("year", "Año", "number")}
+                    {renderNewDollField("releaseDate", "Fecha de publicación", "date")}
                     {renderNewDollField("generation", "Generación", "text")}
                     {renderNewDollField("type", "Tipo", "text")}
                     {renderNewDollField("source", "Proveedor / fuente", "text")}
@@ -2137,6 +2139,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
 
                   <div className="auth-field">
+                    <label>Fecha de publicación
+                      <input className="ctrl" type="date"
+                        value={draft.releaseDate ?? (draft.year && draft.year !== selectedBase.year ? "" : selectedBase.releaseDate || "")}
+                        onChange={(e) => setDraft({ ...draft, releaseDate: e.target.value,
+                          year: e.target.value ? Number(e.target.value.slice(0, 4)) : draft.year })} />
+                    </label>
+                  </div>
+                  <div className="auth-field">
                     <label>Año</label>
                     <input
                       type="text"
@@ -2152,6 +2162,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         const n = Number(e.target.value.trim());
                         setDraft({
                           ...draft,
+                          releaseDate: "",
                           year:
                             e.target.value.trim() && Number.isFinite(n)
                               ? n

@@ -61,12 +61,24 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   variantDisplayMode: "grouped",
 };
 
+function compareDates(a: DollItem, b: DollItem, direction: number) {
+  const yearA = Number(a.releaseDate?.slice(0, 4)) || a.year;
+  const yearB = Number(b.releaseDate?.slice(0, 4)) || b.year;
+  if (yearA && yearB && yearA !== yearB) return direction * (yearA - yearB);
+  if (!!yearA !== !!yearB) return yearA ? -1 : 1;
+  if (a.releaseDate && b.releaseDate) {
+    const order = a.releaseDate.localeCompare(b.releaseDate);
+    if (order) return direction * order;
+  } else if (!!a.releaseDate !== !!b.releaseDate) return a.releaseDate ? -1 : 1;
+  return a.title.localeCompare(b.title, "es");
+}
+
 export function newestFirst(a: DollItem, b: DollItem): number {
-  return (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title, "es");
+  return compareDates(a, b, -1);
 }
 
 export function compareReleaseYear(a: DollItem, b: DollItem): number {
-  return (a.year || Infinity) - (b.year || Infinity) || a.title.localeCompare(b.title, "es");
+  return compareDates(a, b, 1);
 }
 
 export function getBrandColor(

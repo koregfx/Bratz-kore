@@ -3095,6 +3095,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         character: existingOv?.character ?? null,
         line: existingOv?.line ?? null,
         type: existingOv?.type ?? null,
+        releaseDate: existingOv?.releaseDate,
         year: existingOv?.year ?? null,
         generation: existingOv?.generation ?? null,
         source: existingOv?.source ?? null,
@@ -3172,6 +3173,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
               character: cur?.character ?? null,
               line: cur?.line ?? null,
               type: cur?.type ?? null,
+              releaseDate: cur?.releaseDate,
               year: cur?.year ?? null,
               generation: cur?.generation ?? null,
               source: cur?.source ?? null,
@@ -3460,6 +3462,37 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onOpen={() => setSection("settings")}
       />
     </nav>
+  );
+
+  const renderCatalogCard = (item: DollItem) => (
+    <DollCard
+      hideActions={section === "collection"}
+      key={item.id}
+      item={item}
+      showBrand={hasMultiBrand}
+      collectionsByName={collectionsByName}
+      isAdmin={isAdmin}
+      owned={Boolean(userState.owned[item.id])}
+      wish={Boolean(userState.wish[item.id])}
+      fav={Boolean(userState.fav[item.id])}
+      inActiveGoal={goalProgress.targetIds.has(item.id)}
+      isCustomGoal={isCustomGoal}
+      showGoalBadge={showGoalBadgesOnCards}
+      userPhotoCount={photosByDollId.get(item.id)?.length || 0}
+      note={(userState.notes[item.id] || "").trim()}
+      shopEnabled={userState.shop.enabled}
+      displayStatus={getDollDisplayStatus(
+        item.id,
+        userState.displayStatus,
+      )}
+      onOpen={handleOpenDoll}
+      onFindImages={handleOpenImageFinder}
+      onAdminEdit={handleOpenAdminForDoll}
+      onAdminContextMenu={handleGalleryAdminMenu}
+      onToggleOwned={toggleOwned}
+      onToggleWish={toggleWish}
+      onToggleCustomGoal={toggleCustomGoalDoll}
+    />
   );
 
   return (
@@ -3886,6 +3919,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         ) : null
       ) : inCollection ? (
         <CollectionManagerView
+          renderCatalogCard={renderCatalogCard}
           shelves={preferences.shelves}
           tab={section === "favorites" ? "fav" : section === "stored" || section === "displayed" ? section : "owned"}
           setTab={(tab) => setSection(tab === "fav" ? "favorites" : tab === "owned" ? "collection" : tab)}
@@ -4046,35 +4080,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           </div>
         ) : filters.view === "grid" ? (
           <div className="cards-grid">
-            {visibleItems.map((item) => (
-              <DollCard
-                key={item.id}
-                item={item}
-                showBrand={hasMultiBrand}
-                collectionsByName={collectionsByName}
-                isAdmin={isAdmin}
-                owned={Boolean(userState.owned[item.id])}
-                wish={Boolean(userState.wish[item.id])}
-                fav={Boolean(userState.fav[item.id])}
-                inActiveGoal={goalProgress.targetIds.has(item.id)}
-                isCustomGoal={isCustomGoal}
-                showGoalBadge={showGoalBadgesOnCards}
-                userPhotoCount={photosByDollId.get(item.id)?.length || 0}
-                note={(userState.notes[item.id] || "").trim()}
-                shopEnabled={userState.shop.enabled}
-                displayStatus={getDollDisplayStatus(
-                  item.id,
-                  userState.displayStatus,
-                )}
-                onOpen={handleOpenDoll}
-                onFindImages={handleOpenImageFinder}
-                onAdminEdit={handleOpenAdminForDoll}
-                onAdminContextMenu={handleGalleryAdminMenu}
-                onToggleOwned={toggleOwned}
-                onToggleWish={toggleWish}
-                onToggleCustomGoal={toggleCustomGoalDoll}
-              />
-            ))}
+            {visibleItems.map(renderCatalogCard)}
           </div>
         ) : (
           groupedSections?.map(({ key, items: groupList, totalInGroup }) => {
@@ -4224,7 +4230,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onBuyInShop={handleOpenSingleShopCheckout}
         onReturnToStorage={(dollId) => handleReturnDollsToStorage([dollId])}
         onUpdateWishlistMeta={handleUpdateWishlistMeta}
-        onMarkAcquiredWithPurchase={handleOpenPurchaseForDoll}
+        purchases={userState.purchases}
+        onPurchaseDetails={(doll, editing) =>
+          setPurchaseModalState({ open: true, prefillDoll: doll, editing })
+        }
         onUploadPhotos={handleUploadPhotosToDoll}
         onDeleteUserPhoto={handleDeleteUserPhoto}
         onUpdateUserPhotoCaption={handleUpdateUserPhotoCaption}

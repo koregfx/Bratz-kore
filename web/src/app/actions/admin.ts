@@ -114,6 +114,7 @@ function mapOverrideRow(row: {
   character: string | null;
   line: string | null;
   type: string | null;
+  release_date?: string | null;
   year: number | null;
   generation: string | null;
   source: string | null;
@@ -136,6 +137,7 @@ function mapOverrideRow(row: {
     character: row.character ?? null,
     line: row.line ?? null,
     type: row.type ?? null,
+    releaseDate: row.release_date ?? null,
     year: typeof row.year === "number" ? row.year : null,
     generation: row.generation ?? null,
     source: row.source ?? null,
@@ -230,7 +232,8 @@ export async function saveCatalogOverrideAction(
       character: record.character?.trim() || null,
       line: record.line?.trim() || null,
       type: record.type?.trim() || null,
-      year:
+      releaseDate: record.releaseDate || null,
+      year: record.releaseDate ? Number(record.releaseDate.slice(0, 4)) :
         typeof record.year === "number" && Number.isFinite(record.year)
           ? record.year
           : null,
@@ -260,6 +263,7 @@ export async function saveCatalogOverrideAction(
           line: clean.line,
           type: clean.type,
           year: clean.year,
+          release_date: clean.releaseDate,
           generation: clean.generation,
           source: clean.source,
           badges: clean.badges as Json,

@@ -31,6 +31,7 @@ import {
 } from "@/utils/shop";
 
 interface CollectionManagerViewProps {
+  renderCatalogCard: (item: DollItem) => React.ReactNode;
   shelves: ShelfPreferences;
   tab: ManagerTab;
   setTab: (tab: ManagerTab) => void;
@@ -63,6 +64,7 @@ type ManagerSort =
   | "longest-stored";
 
 export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
+  renderCatalogCard,
   shelves,
   tab, setTab,
   wish,
@@ -84,6 +86,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
   onOpenStorage,
 }) => {
   const layout = shelves.collection;
+  const normalCollection = tab === "owned" && layout === "list";
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("all");
   const [sort, setSort] = useState<ManagerSort>("year-desc");
@@ -223,7 +226,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
         )}
       </div>
 
-      {shop.enabled && (
+      {!normalCollection && shop.enabled && (
         <div className="cm-storage-link-bar">
           <span>
             <Package size={14} /> Tienes{" "}
@@ -242,7 +245,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
 
       {/* SUB-TABS & FILTERS */}
       <div className="cm-controls-bar">
-        <div className="cm-tabs" role="tablist" aria-label="Filtrar mi colección">
+        {!normalCollection && <div className="cm-tabs" role="tablist" aria-label="Filtrar mi colección">
           <button
             type="button"
             className={effectiveTab === "owned" ? "active" : ""}
@@ -275,7 +278,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
               </button>
             </>
           )}
-        </div>
+        </div>}
 
         <div className="cm-search-row">
           <div className="search-box">
@@ -310,8 +313,8 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
           >
             <option value="title-asc">Título: A → Z</option>
             <option value="title-desc">Título: Z → A</option>
-            <option value="year-asc">Año: más antiguas primero</option>
-            <option value="year-desc">Año: recientes</option>
+            <option value="year-asc">Publicación: más antiguas primero</option>
+            <option value="year-desc">Publicación: recientes</option>
             <option value="character">Por personaje</option>
             {shop.enabled && (
               <option value="longest-stored">Más tiempo sin salir</option>
@@ -338,7 +341,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
               ? "Puedes pasar muñecas al almacén desde la sección «Almacén y Rotación»."
               : "Explora el catálogo y pulsa ✓ en las muñecas que ya tienes, o sube fotos de una pieza propia."}
           </p>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+          {!normalCollection && <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button
               type="button"
               className="btn btn-pink"
@@ -358,12 +361,14 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
             >
               <Camera size={15} /> Subir pieza propia
             </button>
-          </div>
+          </div>}
         </div>
       ) : layout !== "list" ? (
         <DollShelf shelves={shelves} items={filteredList} mode={layout} onOpen={onOpenDoll}
           owned={owned} wish={wish} onToggleWish={onToggleWish}
           onToggleOwned={onToggleOwned} />
+      ) : tab === "owned" ? (
+        <div className="cards-grid">{filteredList.map(renderCatalogCard)}</div>
       ) : (
         <div className="cm-list-grid">
           {filteredList.map((item) => {
