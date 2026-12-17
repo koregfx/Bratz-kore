@@ -990,6 +990,20 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             </button>
           </div>
 
+          {onMarkAcquiredWithPurchase && (
+            <button
+              type="button"
+              className="btn btn-pink"
+              style={{ width: "100%", justifyContent: "center" }}
+              onClick={() => {
+                onClose();
+                onMarkAcquiredWithPurchase(item);
+              }}
+            >
+              <ShoppingBag size={14} /> Registrar compra
+            </button>
+          )}
+
           {(item.adminNotes || activeVariantObj?.notes) && (
             <div className="admin-editorial-note">
               <strong>
@@ -1296,20 +1310,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   />
                 </label>
               </div>
-
-              {onMarkAcquiredWithPurchase && (
-                <button
-                  type="button"
-                  className="btn btn-pink btn-sm"
-                  style={{ width: "100%", justifyContent: "center" }}
-                  onClick={() => {
-                    onClose();
-                    onMarkAcquiredWithPurchase(item);
-                  }}
-                >
-                  <ShoppingBag size={14} /> ¡La conseguí! Registrar compra
-                </button>
-              )}
             </div>
           )}
 

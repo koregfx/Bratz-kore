@@ -31,6 +31,7 @@ import {
 } from "@/utils/purchases";
 
 interface WishlistViewProps {
+  owned: Record<string, boolean>;
   items: DollItem[];
   wish: Record<string, boolean>;
   notes: Record<string, string>;
@@ -62,6 +63,7 @@ const PRIORITY_OPTIONS: { id: WishlistPriority; label: string }[] = [
 ];
 
 export const WishlistView: React.FC<WishlistViewProps> = ({
+  owned,
   items,
   wish,
   notes,
@@ -433,7 +435,9 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
           </button>
         </div>
       ) : layout === "shelf" || layout === "3d" ? (
-        <DollShelf items={filteredItems} mode={layout} onOpen={onOpenDoll} />
+        <DollShelf items={filteredItems} mode={layout} onOpen={onOpenDoll}
+          owned={owned} wish={wish} onToggleWish={onToggleWish}
+          onToggleOwned={onMarkOwnedOnly} />
       ) : layout === "mosaic" ? (
         <div className="wl-mosaic-grid">
           {filteredItems.map((item) => {

@@ -1,10 +1,9 @@
 "use client";
 
+import { DollActions } from "./DollActions";
 import React, { useEffect, useState } from "react";
 import {
   Camera,
-  Check,
-  Heart,
   ImageOff,
   MoreHorizontal,
   Pencil,
@@ -204,24 +203,6 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
                 <Target size={14} />
               </button>
             )}
-            <button
-              type="button"
-              className={`icon-btn ${owned ? "active-owned" : ""}`}
-              title="Ya la tengo (añadir a Mi Colección)"
-              aria-label="Ya la tengo (añadir a Mi Colección)"
-              onClick={() => onToggleOwned(item.id)}
-            >
-              <Check size={14} />
-            </button>
-            <button
-              type="button"
-              className={`icon-btn ${wish ? "active-wish" : ""}`}
-              title="La quiero (añadir a Wishlist)"
-              aria-label="La quiero (añadir a Wishlist)"
-              onClick={() => onToggleWish(item.id)}
-            >
-              <Heart size={14} />
-            </button>
             {isAdmin && onAdminEdit && !item.isCustomDoll && (
               <button
                 type="button"
@@ -279,6 +260,8 @@ export const DollCard: React.FC<DollCardProps> = React.memo(
               {note}
             </div>
           )}
+          <DollActions item={item} owned={owned} wish={wish}
+            onToggleOwned={onToggleOwned} onToggleWish={onToggleWish} />
         </div>
       </article>
     );

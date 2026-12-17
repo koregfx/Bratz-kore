@@ -3881,6 +3881,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         ) : null
       ) : section === "collection" ? (
         <CollectionManagerView
+          wish={userState.wish}
+          onToggleWish={toggleWish}
           items={items}
           owned={userState.owned}
           fav={userState.fav}
@@ -3899,6 +3901,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         />
       ) : section === "wishlist" ? (
         <WishlistView
+          owned={userState.owned}
           items={items}
           wish={userState.wish}
           notes={userState.notes}

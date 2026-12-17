@@ -1,10 +1,10 @@
 "use client";
 
 import { DollShelf, ShelfButtons, type ShelfMode } from "./DollShelf";
+import { DollActions } from "./DollActions";
 import React, { useMemo, useState } from "react";
 import {
   Camera,
-  Check,
   Clock,
   Compass,
   Eye,
@@ -12,7 +12,6 @@ import {
   Search,
   Sparkles,
   Star,
-  Trash2,
 } from "lucide-react";
 import type {
   DisplayStatus,
@@ -31,6 +30,7 @@ import {
 } from "@/utils/shop";
 
 interface CollectionManagerViewProps {
+  wish: Record<string, boolean>;
   items: DollItem[];
   owned: Record<string, boolean>;
   fav: Record<string, boolean>;
@@ -41,6 +41,7 @@ interface CollectionManagerViewProps {
   shop: OwnShopState;
   availableBrands: string[];
   onOpenDoll: (dollId: string) => void;
+  onToggleWish: (id: string) => void;
   onToggleOwned: (dollId: string) => void;
   onToggleFav: (dollId: string) => void;
   onGoToCatalog: () => void;
@@ -57,6 +58,7 @@ type ManagerSort =
   | "longest-stored";
 
 export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
+  wish,
   items,
   owned,
   fav,
@@ -67,6 +69,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
   shop,
   availableBrands,
   onOpenDoll,
+  onToggleWish,
   onToggleOwned,
   onToggleFav,
   onGoToCatalog,
@@ -362,7 +365,9 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
           </div>
         </div>
       ) : layout !== "list" ? (
-        <DollShelf items={filteredList} mode={layout} onOpen={onOpenDoll} />
+        <DollShelf items={filteredList} mode={layout} onOpen={onOpenDoll}
+          owned={owned} wish={wish} onToggleWish={onToggleWish}
+          onToggleOwned={onToggleOwned} />
       ) : (
         <div className="cm-list-grid">
           {filteredList.map((item) => {
@@ -445,15 +450,8 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
                   )}
 
                   <div className="cm-item-actions">
-                    {!isOwned && (
-                      <button
-                        type="button"
-                        className="mini-btn active"
-                        onClick={() => onToggleOwned(item.id)}
-                      >
-                        <Check size={12} /> Ya la tengo
-                      </button>
-                    )}
+                    <DollActions item={item} owned={isOwned} wish={!!wish[item.id]}
+                      onToggleOwned={onToggleOwned} onToggleWish={onToggleWish} />
                     <button
                       type="button"
                       className={`mini-btn ${isFav ? "active" : ""}`}
@@ -469,16 +467,6 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
                     >
                       Ver ficha
                     </button>
-                    {isOwned && (
-                      <button
-                        type="button"
-                        className="mini-btn btn-danger-mini"
-                        title="Quitar de mi colección"
-                        onClick={() => onToggleOwned(item.id)}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    )}
                   </div>
                 </div>
               </article>
