@@ -14,6 +14,7 @@ import {
   Heart,
   HelpCircle,
   Menu,
+  LogIn,
   Search,
   Shield,
   SlidersHorizontal,
@@ -174,6 +175,7 @@ import {
 } from "@/app/actions/admin";
 import { GalleryAdminMenu, type GalleryAdminSelection } from "@/components/GalleryAdminMenu";
 import { AdminModal, type AdminTab } from "@/components/AdminModal";
+import { UserNavbar } from "./UserNavbar";
 import { AuthModal } from "@/components/AuthModal";
 import {
   CollectionsModal,
@@ -3448,10 +3450,15 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         userState.shop.enabled ? ["storage", "history"] : [])}
       <h2>Gestión</h2>
       {isAdmin && navItem("admin", Shield)}
-      {navItem("settings", Settings, null, settingsPages)}
       <button type="button" title="Ayuda" aria-label="Ayuda" onClick={() => { setMenuOpen(false); setHelpModalOpen(true); }}>
         <HelpCircle size={17} /><span>Ayuda</span>
       </button>
+      <UserNavbar
+        name={user ? preferences.displayName.trim() || user.email.split("@")[0] || "Mi cuenta" : "Invitado"}
+        status={user ? (user.isAdmin ? "Administrador" : "Mi cuenta") : "Modo local"}
+        active={section === "settings" || settingsPages.includes(section)}
+        onOpen={() => setSection("settings")}
+      />
     </nav>
   );
 
@@ -3477,7 +3484,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onClick={(event) => { if (event.target === event.currentTarget) setMenuOpen(false); }}>
         {menuOpen && navigation}
       </dialog>
-      <header className="top-bar archive-header">
+      <header className="top-bar archive-header" data-guest={!user}>
         <div className="top-bar-left">
           <button type="button" className="drawer-toggle" aria-label="Menú" aria-expanded={menuOpen}
             onClick={() => setMenuOpen(true)}><Menu size={20} /></button>
@@ -3497,6 +3504,12 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
               </span>
             )}
           </div>
+          {!user && (
+            <button type="button" className="btn btn-pink btn-sm header-login"
+              onClick={() => setAuthModalOpen(true)}>
+              <LogIn size={16} aria-hidden="true" /> Iniciar sesión
+            </button>
+          )}
         </div>
 
         <div className="page-actions">
