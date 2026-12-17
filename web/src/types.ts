@@ -324,6 +324,8 @@ export interface UserCollectionState {
 }
 
 export type ThemeAccent =
+  | "orbit"
+  | "orbit-night"
   | "crimson"
   | "y2k-pink"
   | "violet"

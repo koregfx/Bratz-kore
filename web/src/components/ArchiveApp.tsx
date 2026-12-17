@@ -3350,6 +3350,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       {/* COMPACT EDITORIAL TOPBAR */}
       <header className="top-bar">
         <div className="top-bar-left">
+          <img className="archive-logo" src="/icons/icon-192.png" width={44} height={44} alt="" />
           <h1 className="top-bar-title">
             {filters.brand !== "all"
               ? filters.brand

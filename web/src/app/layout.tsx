@@ -147,7 +147,6 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
       { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
       { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
     ],
@@ -178,7 +177,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var r=localStorage.getItem("dolls_registry_prefs_v1");if(!r)return;var p=JSON.parse(r);var t=(p&&typeof p.themeAccent==="string"?p.themeAccent:"").trim().toLowerCase();var m={bratz:"crimson",monster:"violet",neon:"teal"};t=m[t]||t;var v=["crimson","y2k-pink","violet","teal","matcha","amber","slate","obsidian","monster-night","cyber-teal"];if(v.indexOf(t)!==-1){document.documentElement.dataset.theme=t;}}catch(e){}})();`,
+            __html: `(function(){try{var r=localStorage.getItem("dolls_registry_prefs_v1");if(!r)return;var p=JSON.parse(r);var t=(p&&typeof p.themeAccent==="string"?p.themeAccent:"").trim().toLowerCase();var m={bratz:"crimson",monster:"violet",neon:"teal"};t=m[t]||t;var v=["orbit","orbit-night","crimson","y2k-pink","violet","teal","matcha","amber","slate","obsidian","monster-night","cyber-teal"];if(v.indexOf(t)!==-1){document.documentElement.dataset.theme=t;}}catch(e){}})();`,
           }}
         />
       </head>

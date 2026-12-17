@@ -1,5 +1,6 @@
 "use client";
 
+import { DollShelf, ShelfButtons, type ShelfMode } from "./DollShelf";
 import React, { useMemo, useState } from "react";
 import {
   Check,
@@ -44,7 +45,7 @@ interface WishlistViewProps {
   onGoToCatalog: () => void;
 }
 
-type WishlistLayout = "poster" | "mosaic";
+type WishlistLayout = ShelfMode | "poster" | "mosaic";
 type WishlistSort =
   | "priority"
   | "recent"
@@ -73,7 +74,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
   onUpdateWishlistMeta,
   onGoToCatalog,
 }) => {
-  const [layout, setLayout] = useState<WishlistLayout>("poster");
+  const [layout, setLayout] = useState<WishlistLayout>("shelf");
   const [priorityFilter, setPriorityFilter] = useState<WishlistPriority | "all">(
     "all",
   );
@@ -377,7 +378,8 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
               <option value="year-desc">Año: recientes</option>
             </select>
 
-            <div className="segmented" role="group" aria-label="Vista de wishlist">
+            <div className="segmented shelf-switch" role="group" aria-label="Vista de wishlist">
+              <ShelfButtons mode={layout} onChange={setLayout} />
               <button
                 type="button"
                 className={layout === "poster" ? "active" : ""}
@@ -430,6 +432,8 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
             Mostrar toda la wishlist ({wishItems.length})
           </button>
         </div>
+      ) : layout === "shelf" || layout === "3d" ? (
+        <DollShelf items={filteredItems} mode={layout} onOpen={onOpenDoll} />
       ) : layout === "mosaic" ? (
         <div className="wl-mosaic-grid">
           {filteredItems.map((item) => {

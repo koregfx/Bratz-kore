@@ -51,10 +51,10 @@ test.after(() => {
   fs.rmSync(outDir, { recursive: true, force: true });
 });
 
-test("APP_THEMES provides 10 unique themes (7 light, 3 dark) with valid hex palettes and distinct personality tokens", () => {
-  assert.equal(themesMod.APP_THEMES.length, 10);
-  assert.equal(themesMod.LIGHT_THEMES.length, 7);
-  assert.equal(themesMod.DARK_THEMES.length, 3);
+test("APP_THEMES provides 12 unique themes (8 light, 4 dark) with valid hex palettes and distinct personality tokens", () => {
+  assert.equal(themesMod.APP_THEMES.length, 12);
+  assert.equal(themesMod.LIGHT_THEMES.length, 8);
+  assert.equal(themesMod.DARK_THEMES.length, 4);
 
   const ids = new Set();
   const fonts = new Set();
@@ -90,7 +90,7 @@ test("APP_THEMES provides 10 unique themes (7 light, 3 dark) with valid hex pale
   assert.ok(borders.size >= 3, `Expected at least 3 unique preview border styles, got ${borders.size}`);
 });
 
-test("globals.css defines all 10 theme blocks and structural personality tokens", () => {
+test("globals.css defines all 12 theme blocks and structural personality tokens", () => {
   const css = fs.readFileSync(path.join(webDir, "src/app/globals.css"), "utf8");
   for (const t of themesMod.APP_THEMES) {
     assert.ok(
@@ -108,7 +108,7 @@ test("globals.css defines all 10 theme blocks and structural personality tokens"
   }
 });
 
-test("normalizeThemeAccent supports all 10 themes, migrates legacy aliases, and falls back safely", () => {
+test("normalizeThemeAccent supports all 12 themes, migrates legacy aliases, and falls back safely", () => {
   for (const t of themesMod.APP_THEMES) {
     assert.equal(themesMod.normalizeThemeAccent(t.id), t.id);
   }
@@ -123,6 +123,8 @@ test("normalizeThemeAccent supports all 10 themes, migrates legacy aliases, and 
 
 test("sanitizePreferences preserves all new light & dark themes and legacy aliases", () => {
   for (const id of [
+    "orbit",
+    "orbit-night",
     "crimson",
     "y2k-pink",
     "violet",

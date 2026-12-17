@@ -25,7 +25,45 @@ export interface ThemeDefinition {
 
 export const DEFAULT_THEME_ID: ThemeAccent = "crimson";
 
+const orbitStyle = {
+  styleLabel: "Vitrina · Satinado",
+  fontLabel: "Bricolage + DM Sans",
+  previewFont: "var(--font-bricolage), sans-serif",
+  previewRadius: "18px",
+  previewPillRadius: "999px",
+  previewBorder: "1px solid",
+  previewShadow: "0 6px 18px rgba(145, 39, 101, 0.15)",
+};
+
 export const APP_THEMES: ThemeDefinition[] = [
+  {
+    ...orbitStyle,
+    id: "orbit",
+    name: "Órbita Rosa",
+    shortName: "Órbita Rosa",
+    tagline: "Rosa perla, ciruela y reflejos de cristal",
+    mode: "light",
+    bgPage: "#fff5fa",
+    bgSurface: "#fffbfd",
+    bgCard: "#ffffff",
+    ink: "#32152b",
+    accent: "#ad175e",
+    accentSoft: "#ffe0f0",
+  },
+  {
+    ...orbitStyle,
+    id: "orbit-night",
+    name: "Órbita Noche",
+    shortName: "Órbita Noche",
+    tagline: "Berenjena, rosa luminoso y cristal ahumado",
+    mode: "dark",
+    bgPage: "#130e18",
+    bgSurface: "#201625",
+    bgCard: "#2b1d30",
+    ink: "#fff1fa",
+    accent: "#fb96ca",
+    accentSoft: "#49243d",
+  },
   {
     id: "crimson",
     name: "Carmesí Editorial",

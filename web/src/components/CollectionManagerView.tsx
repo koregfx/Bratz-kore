@@ -1,5 +1,6 @@
 "use client";
 
+import { DollShelf, ShelfButtons, type ShelfMode } from "./DollShelf";
 import React, { useMemo, useState } from "react";
 import {
   Camera,
@@ -72,6 +73,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
   onOpenUploadPhotos,
   onOpenStorage,
 }) => {
+  const [layout, setLayout] = useState<ShelfMode | "list">("shelf");
   const [tab, setTab] = useState<ManagerTab>("owned");
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("all");
@@ -311,6 +313,11 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
               <option value="longest-stored">Más tiempo sin salir</option>
             )}
           </select>
+          <div className="segmented shelf-switch" role="group" aria-label="Vista de colección">
+            <ShelfButtons mode={layout} onChange={setLayout} />
+            <button type="button" className={layout === "list" ? "active" : ""}
+              aria-pressed={layout === "list"} onClick={() => setLayout("list")}>Lista</button>
+          </div>
         </div>
       </div>
 
@@ -354,6 +361,8 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
             </button>
           </div>
         </div>
+      ) : layout !== "list" ? (
+        <DollShelf items={filteredList} mode={layout} onOpen={onOpenDoll} />
       ) : (
         <div className="cm-list-grid">
           {filteredList.map((item) => {
