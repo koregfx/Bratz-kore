@@ -58,6 +58,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   defaultSort: "year-asc",
   cardSize: 235,
   defaultBackdrop: "white",
+  shelves: { collection: "shelf", wishlist: "shelf", lit: true, angle: -36 },
   variantDisplayMode: "grouped",
 };
 
@@ -468,6 +469,7 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
   ];
   const validBgs: BackdropMode[] = ["white", "dark", "check"];
   const validSizes = [185, 235, 310];
+  const shelves = (obj.shelves ?? {}) as Record<string, unknown>;
 
   return {
     displayName:
@@ -489,6 +491,13 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
     defaultBackdrop: validBgs.includes(obj.defaultBackdrop as BackdropMode)
       ? (obj.defaultBackdrop as BackdropMode)
       : "white",
+    shelves: {
+      collection: shelves.collection === "3d" || shelves.collection === "list" ? shelves.collection : "shelf",
+      wishlist: shelves.wishlist === "3d" || shelves.wishlist === "poster" || shelves.wishlist === "mosaic" ? shelves.wishlist : "shelf",
+      lit: shelves.lit !== false,
+      angle: typeof shelves.angle === "number" && Number.isFinite(shelves.angle)
+        ? Math.max(-62, Math.min(62, Math.round(shelves.angle))) : -36,
+    },
     variantDisplayMode:
       obj.variantDisplayMode === "separated" ? "separated" : "grouped",
   };

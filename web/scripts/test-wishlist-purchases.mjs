@@ -176,3 +176,14 @@ test("getMergedStoreOptions preserves presets, deduplicates case-insensitively, 
   assert.equal(merged[purchasesMod.STORE_PRESETS.length], "Mercadillo");
   assert.ok(!merged.includes("vinted"));
 });
+
+test("Shelf preferences retain separate views, lighting and rotation", () => {
+  const shelves = { collection: "list", wishlist: "3d", lit: false, angle: -54 };
+  assert.deepEqual(catalogMod.sanitizePreferences({ shelves }).shelves, shelves);
+  assert.deepEqual(catalogMod.sanitizePreferences({}).shelves, {
+    collection: "shelf", wishlist: "shelf", lit: true, angle: -36,
+  });
+  assert.deepEqual(catalogMod.sanitizePreferences({
+    shelves: { collection: "poster", wishlist: "list", angle: 90 },
+  }).shelves, { collection: "shelf", wishlist: "shelf", lit: true, angle: 62 });
+});

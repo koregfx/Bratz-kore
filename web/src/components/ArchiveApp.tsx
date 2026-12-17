@@ -14,14 +14,15 @@ import {
   Heart,
   HelpCircle,
   Menu,
-  Package,
   Search,
   Shield,
   SlidersHorizontal,
   Sparkles,
   Store,
   Target,
-  User,
+  Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
   X,
 } from "lucide-react";
 import type {
@@ -119,7 +120,6 @@ import {
 import {
   applyDailyPointsClaim,
   clearPendingRfidCheckout,
-  computeDailyClaimInfo,
   executeShopPurchase,
   executeShopReturn,
   formatPoints,
@@ -181,10 +181,12 @@ import {
 import { FiltersSheet } from "@/components/FiltersSheet";
 import { PreferencesModal } from "@/components/PreferencesModal";
 import { PwaOverlays, PwaStatusBars } from "@/components/PwaManager";
-import { ToolsSheet } from "@/components/ToolsSheet";
+import { SettingsView } from "@/components/SettingsView";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { triggerLightHaptic } from "@/utils/haptics";
 import { getThemeDefinition } from "@/utils/themes";
+
+const shopOnly: AppSection[] = ["displayed", "stored", "storage", "history"];
 
 const PAGE_SIZE = 72;
 
@@ -267,7 +269,14 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [collectionsInitialTab, setCollectionsInitialTab] =
     useState<CollectionsTab>("library");
   const [filtersSheetOpen, setFiltersSheetOpen] = useState(false);
-  const [toolsSheetOpen, setToolsSheetOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem("archive.sidebar") === "collapsed"); } catch {}
+  }, []);
+  const toggleSidebar = () => {
+    setCollapsed(!collapsed);
+    try { localStorage.setItem("archive.sidebar", collapsed ? "expanded" : "collapsed"); } catch {}
+  };
   const [statsAccordionOpen, setStatsAccordionOpen] = useState(false);
   const [galleryAdminSelection, setGalleryAdminSelection] = useState<GalleryAdminSelection | null>(null);
   const handleGalleryAdminMenu = useCallback((item: DollItem, x: number, y: number) => setGalleryAdminSelection({ item, x, y }), []);
@@ -298,7 +307,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const goBack = () => {
     setRoute((current) => {
       const previous = current.previous.filter(({ section: page }) =>
-        (page !== "storage" || userState.shop.enabled) && (page !== "admin" || isAdmin)
+        (!shopOnly.includes(page) || userState.shop.enabled) && (page !== "admin" || isAdmin)
       );
       const last = previous.pop();
       return { section: last?.section ?? "catalog", previous, scroll: last?.scroll ?? 0 };
@@ -613,6 +622,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         const localPrefs = loadLocalPreferences();
         applyPreferencesToView({
           ...res.data.preferences,
+          shelves: localPrefs.shelves,
           variantDisplayMode: localPrefs.variantDisplayMode,
         });
         if (pendingSyncsRef.current === 0) {
@@ -749,7 +759,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       prefsModalOpen ||
       collectionsModalOpen ||
       filtersSheetOpen ||
-      toolsSheetOpen ||
       shopSettingsOpen ||
       randomPickerOpen ||
       checkoutItems ||
@@ -783,10 +792,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     }
     if (filtersSheetOpen) {
       setFiltersSheetOpen(false);
-      return true;
-    }
-    if (toolsSheetOpen) {
-      setToolsSheetOpen(false);
       return true;
     }
     if (collectionsModalOpen) {
@@ -832,7 +837,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     purchaseModalState.open,
     shopSettingsOpen,
     filtersSheetOpen,
-    toolsSheetOpen,
     collectionsModalOpen,
     prefsModalOpen,
     authModalOpen,
@@ -1309,10 +1313,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     }
     return { displayedOwnedCount: displayed, storedOwnedCount: stored };
   }, [userState.owned, userState.displayStatus, itemById]);
-  const dailyClaimInfo = useMemo(
-    () => computeDailyClaimInfo(userState.shop),
-    [userState.shop],
-  );
   const globalWishCount = useMemo(
     () => Object.keys(userState.wish).filter((id) => itemById.has(id)).length,
     [userState.wish, itemById],
@@ -2124,7 +2124,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       syncShopState(nextShop);
       if (patch.enabled === false) {
         setSection((prevSec) =>
-          prevSec === "storage" ? "collection" : prevSec,
+          shopOnly.includes(prevSec) ? "collection" : prevSec,
         );
       }
       showToast("Configuración de tienda guardada ✓");
@@ -2142,7 +2142,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       syncShopState(nextShop);
       if (!enabled) {
         setSection((prevSec) =>
-          prevSec === "storage" ? "collection" : prevSec,
+          shopOnly.includes(prevSec) ? "collection" : prevSec,
         );
       }
       showToast(
@@ -2992,7 +2992,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       setAdminTargetDollId(dollId);
       setAdminInitialTab(preferredTab);
       setActiveDoll(null);
-      setToolsSheetOpen(false);
       setSection("admin");
     },
     [],
@@ -3400,22 +3399,29 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const pages: Record<AppSection, string> = {
     catalog: "Explorar", collection: "Mi colección", wishlist: "Wishlist",
     purchases: "Compras", shop: userState.shop.enabled ? userState.shop.shopName : "Mi tienda",
-    storage: "Almacén", admin: "Administrar",
+    storage: "Almacén", admin: "Administrar", favorites: "Favoritas", displayed: "En vitrina",
+    stored: "Guardadas", history: "Tickets y movimientos", settings: "Configuración",
+    appearance: "Apariencia", backup: "Copias de seguridad",
   };
+  const collectionPages: AppSection[] = userState.shop.enabled
+    ? ["favorites", "displayed", "stored"] : ["favorites"];
+  const settingsPages: AppSection[] = ["appearance", "backup"];
+  const inCollection = section === "collection" || collectionPages.includes(section);
+  const inShop = section === "shop" || section === "history";
   const navItem = (page: AppSection, Icon: typeof Compass, count?: React.ReactNode,
-    actions: [string, () => void][] = []) => (
+    children: AppSection[] = []) => (
     <div className="archive-nav-group" key={page}>
-      <button type="button" aria-current={section === page ? "page" : undefined}
+      <button type="button" title={pages[page]} aria-label={pages[page]}
+        aria-current={section === page ? "page" : undefined}
         onClick={() => page === "admin" ? handleOpenAdminForDoll(null) : setSection(page)}>
         <Icon size={17} /><span>{pages[page]}</span>{count != null && <small>{count}</small>}
       </button>
-      {actions.length > 0 && (
-        <details key={section} open={section === page}>
-          <summary aria-label={`Acciones de ${pages[page]}`}><ChevronDown size={16} /></summary>
-          {actions.map(([label, run]) => (
-            <button type="button" key={label} onClick={() => { setMenuOpen(false); run(); }}>
-              {label}
-            </button>
+      {children.length > 0 && (
+        <details key={section} open={section === page || children.includes(section)}>
+          <summary aria-label={`Apartados de ${pages[page]}`}><ChevronDown size={16} /></summary>
+          {children.map((child) => (
+            <button type="button" key={child} aria-current={section === child ? "page" : undefined}
+              onClick={() => setSection(child)}>{pages[child]}</button>
           ))}
         </details>
       )}
@@ -3424,36 +3430,26 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const navigation = (
     <nav className="archive-nav" aria-label="Secciones principales">
       <div className="archive-nav-brand">
-        <img src="/icons/icon-192.png" width={34} height={34} alt="" />
-        Collector Archive
+        <img src="/icons/icon-192.png" width={30} height={30} alt="" />
+        <span>Collector Archive</span>
+        <button type="button" className="sidebar-toggle" aria-expanded={!collapsed}
+          title={collapsed ? "Expandir menú" : "Contraer menú"} onClick={toggleSidebar}>
+          {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+        </button>
         <button type="button" className="drawer-toggle" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)}><X size={18} /></button>
       </div>
-      {navItem("catalog", Compass, items.length, [
-        ["Filtros", () => { setSection("catalog"); setFiltersSheetOpen(true); }],
-        ["Muñeca al azar", handleRandomPick],
-        ["Gestionar catálogos", () => openCollectionsModal("library")],
-      ])}
+      {navItem("catalog", Compass, items.length)}
       <h2>Mi espacio</h2>
-      {navItem("collection", CheckCircle2, globalOwnedCount, [
-        ["Mis objetivos", () => setGoalModalOpen(true)],
-        ["Añadir fotos", () => setUploadModalOpen(true)],
-        ["Buscar imágenes", () => handleOpenImageFinder(null)],
-      ])}
+      {navItem("collection", CheckCircle2, globalOwnedCount, collectionPages)}
       {navItem("wishlist", Heart, globalWishCount)}
-      {navItem("purchases", CalendarDays, currentMonthPurchasesSummary.count ? formatCurrency(currentMonthPurchasesSummary.total) : null, [
-        ["Registrar compra", () => setPurchaseModalState({ open: true })],
-      ])}
-      {navItem("shop", Store, userState.shop.enabled ? formatPoints(userState.shop.pointsBalance) : null, [
-        ["Configurar tienda", () => setShopSettingsOpen(true)],
-      ])}
-      {userState.shop.enabled && navItem("storage", Package, storedOwnedCount)}
+      {navItem("purchases", CalendarDays, currentMonthPurchasesSummary.count ? formatCurrency(currentMonthPurchasesSummary.total) : null)}
+      {navItem("shop", Store, userState.shop.enabled ? formatPoints(userState.shop.pointsBalance) : null,
+        userState.shop.enabled ? ["storage", "history"] : [])}
       <h2>Gestión</h2>
       {isAdmin && navItem("admin", Shield)}
-      <button type="button" onClick={() => { setMenuOpen(false); setToolsSheetOpen(true); }}>
-        <User size={17} />Cuenta y ajustes
-      </button>
-      <button type="button" onClick={() => { setMenuOpen(false); setHelpModalOpen(true); }}>
-        <HelpCircle size={17} />Ayuda
+      {navItem("settings", Settings, null, settingsPages)}
+      <button type="button" title="Ayuda" aria-label="Ayuda" onClick={() => { setMenuOpen(false); setHelpModalOpen(true); }}>
+        <HelpCircle size={17} /><span>Ayuda</span>
       </button>
     </nav>
   );
@@ -3461,6 +3457,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   return (
     <div
       className="app-shell"
+      data-collapsed={collapsed}
       data-theme={activeTheme}
       data-density={mobileDensity}
       style={{ "--card-min": `${cardMin}px` } as React.CSSProperties}
@@ -3501,13 +3498,28 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           </div>
         </div>
 
-        {section === "catalog" && (
+        <div className="page-actions">
+          {section === "catalog" && <>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleRandomPick}><Sparkles size={15} />Al azar</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => openCollectionsModal("library")}>Catálogos</button>
           <button type="button" className="btn btn-ghost btn-sm" aria-expanded={statsAccordionOpen}
             onClick={() => setStatsAccordionOpen((open) => !open)}>
             <Target size={15} /> Objetivo · {goalProgress.percent}%
             {statsAccordionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
-        )}
+          </>}
+          {inCollection && <>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGoalModalOpen(true)}><Target size={15} />Objetivos</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleOpenImageFinder(null)}><Search size={15} />Buscar imágenes</button>
+            <button type="button" className="btn btn-pink btn-sm" onClick={() => setUploadModalOpen(true)}><Camera size={15} />Subir foto o pieza</button>
+          </>}
+          {(inShop || section === "storage") && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShopSettingsOpen(true)}><Settings size={15} />Ajustes de tienda y RFID</button>
+          )}
+          {(section === "settings" || settingsPages.includes(section)) && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPrefsModalOpen(true)}><SlidersHorizontal size={15} />Preferencias</button>
+          )}
+        </div>
       </header>
 
       <PwaStatusBars
@@ -3805,7 +3817,38 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       )}
 
       {/* MAIN CONTENT BY SECTION */}
-      {section === "admin" ? (
+      {section === "settings" || settingsPages.includes(section) ? (
+        <SettingsView
+          onSelectSection={setSection}
+          user={user}
+          greetingName={greetingName}
+          onRename={handleRename}
+          syncState={syncState}
+          preferences={preferences}
+          cardMin={cardMin}
+          section={section}
+          isPwaStandalone={pwa.isStandalone}
+          canShowInstallUi={pwa.canShowInstallUi}
+          isIOS={pwa.isIOS}
+          isOnline={pwa.isOnline}
+          onInstallPwa={() => void pwa.promptInstall()}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onChangeShelves={(patch) => {
+            const current = preferencesRef.current;
+            const next = { ...current, shelves: { ...current.shelves, ...patch } };
+            preferencesRef.current = next;
+            setPreferences(next);
+            saveLocalPreferences(next);
+          }}
+          onExportBackup={() => void handleExport()}
+          onTriggerImportBackup={() => importRef.current?.click()}
+          onQuickThemeChange={handleQuickThemeChange}
+          onChangeVariantDisplayMode={handleChangeVariantDisplayMode}
+          onChangeCardMin={setCardMin}
+          onForceSyncToCloud={handleForceSyncToCloud}
+          onSignOut={handleSignOut}
+        />
+      ) : section === "admin" ? (
         isAdmin ? (
           <AdminModal
             open
@@ -3827,8 +3870,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             onMergeDolls={handleMergeDolls}
           />
         ) : null
-      ) : section === "collection" ? (
+      ) : inCollection ? (
         <CollectionManagerView
+          shelves={preferences.shelves}
+          tab={section === "favorites" ? "fav" : section === "stored" || section === "displayed" ? section : "owned"}
+          setTab={(tab) => setSection(tab === "fav" ? "favorites" : tab === "owned" ? "collection" : tab)}
           wish={userState.wish}
           onToggleWish={toggleWish}
           items={items}
@@ -3849,6 +3895,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         />
       ) : section === "wishlist" ? (
         <WishlistView
+          shelves={preferences.shelves}
           owned={userState.owned}
           items={items}
           wish={userState.wish}
@@ -3880,8 +3927,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           onChangeMonthlyBudget={handleChangeMonthlyBudget}
           onOpenDoll={(id) => handleOpenDoll(id, 0)}
         />
-      ) : section === "shop" ? (
+      ) : inShop ? (
         <ShopView
+          tab={section === "history" ? "history" : "shelf"}
+          setTab={(tab) => setSection(tab === "history" ? "history" : "shop")}
           items={items}
           owned={userState.owned}
           fav={userState.fav}
@@ -3907,7 +3956,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           onOpenDoll={(id) => handleOpenDoll(id, 0)}
           onOpenStorage={() => setSection("storage")}
           onOpenCollection={() => setSection("collection")}
-          onOpenShopSettings={() => setShopSettingsOpen(true)}
           onToggleShopEnabled={handleToggleShopEnabled}
           onOpenWeightedRandom={() => setRandomPickerOpen(true)}
         />
@@ -4299,53 +4347,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onResetFilters={resetFilters}
         onChangeCardMin={setCardMin}
         onChangeVariantDisplayMode={handleChangeVariantDisplayMode}
-      />
-
-      <ToolsSheet
-        open={toolsSheetOpen}
-        user={user}
-        greetingName={greetingName}
-        onRename={handleRename}
-        syncState={syncState}
-        isAdmin={isAdmin}
-        overridesCount={Object.keys(overrides).length}
-        activeCollectionsCount={activeCollections.length}
-        activeGoalName={activeGoal.name}
-        goalPercent={goalProgress.percent}
-        preferences={preferences}
-        cardMin={cardMin}
-        section={section}
-        storedCount={storedOwnedCount}
-        monthPurchasesCount={currentMonthPurchasesSummary.count}
-        monthPurchasesTotal={currentMonthPurchasesSummary.total}
-        shop={userState.shop}
-        dailyClaimAvailable={dailyClaimInfo.canClaim}
-        isPwaStandalone={pwa.isStandalone}
-        canShowInstallUi={pwa.canShowInstallUi}
-        isIOS={pwa.isIOS}
-        isOnline={pwa.isOnline}
-        onInstallPwa={() => {
-          setToolsSheetOpen(false);
-          void pwa.promptInstall();
-        }}
-        onClose={() => setToolsSheetOpen(false)}
-        onOpenHelp={() => setHelpModalOpen(true)}
-        onOpenShopSettings={() => setShopSettingsOpen(true)}
-        onOpenAuth={() => setAuthModalOpen(true)}
-        onOpenPreferences={() => setPrefsModalOpen(true)}
-        onOpenGoalModal={() => setGoalModalOpen(true)}
-        onOpenCollections={(tab) => openCollectionsModal(tab || "library")}
-        onOpenAdmin={() => handleOpenAdminForDoll(null)}
-        onOpenUploadPhotos={() => setUploadModalOpen(true)}
-        onOpenImageFinder={() => handleOpenImageFinder(null)}
-        onRandomItem={handleRandomPick}
-        onExportBackup={() => void handleExport()}
-        onTriggerImportBackup={() => importRef.current?.click()}
-        onQuickThemeChange={handleQuickThemeChange}
-        onChangeVariantDisplayMode={handleChangeVariantDisplayMode}
-        onChangeCardMin={setCardMin}
-        onForceSyncToCloud={handleForceSyncToCloud}
-        onSignOut={handleSignOut}
       />
 
       <CollectionsModal

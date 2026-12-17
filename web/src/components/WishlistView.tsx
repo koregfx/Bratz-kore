@@ -1,15 +1,14 @@
 "use client";
 
-import { DollShelf, ShelfButtons, type ShelfMode } from "./DollShelf";
+import type { ShelfPreferences } from "@/types";
+import { DollShelf } from "./DollShelf";
 import React, { useMemo, useState } from "react";
 import {
   Check,
   Compass,
   Crown,
   ExternalLink,
-  Grid2X2,
   Heart,
-  LayoutGrid,
   Link2,
   Pencil,
   Search,
@@ -31,6 +30,7 @@ import {
 } from "@/utils/purchases";
 
 interface WishlistViewProps {
+  shelves: ShelfPreferences;
   owned: Record<string, boolean>;
   items: DollItem[];
   wish: Record<string, boolean>;
@@ -46,7 +46,6 @@ interface WishlistViewProps {
   onGoToCatalog: () => void;
 }
 
-type WishlistLayout = ShelfMode | "poster" | "mosaic";
 type WishlistSort =
   | "priority"
   | "recent"
@@ -64,6 +63,7 @@ const PRIORITY_OPTIONS: { id: WishlistPriority; label: string }[] = [
 ];
 
 export const WishlistView: React.FC<WishlistViewProps> = ({
+  shelves,
   owned,
   items,
   wish,
@@ -77,7 +77,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
   onUpdateWishlistMeta,
   onGoToCatalog,
 }) => {
-  const [layout, setLayout] = useState<WishlistLayout>("shelf");
+  const layout = shelves.wishlist;
   const [priorityFilter, setPriorityFilter] = useState<WishlistPriority | "all">(
     "all",
   );
@@ -384,25 +384,6 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
               <option value="year-desc">Año: recientes</option>
             </select>
 
-            <div className="segmented shelf-switch" role="group" aria-label="Vista de wishlist">
-              <ShelfButtons mode={layout} onChange={setLayout} />
-              <button
-                type="button"
-                className={layout === "poster" ? "active" : ""}
-                onClick={() => setLayout("poster")}
-                title="Vista tablero editorial"
-              >
-                <LayoutGrid size={13} style={{ verticalAlign: "-2px" }} /> Tablero
-              </button>
-              <button
-                type="button"
-                className={layout === "mosaic" ? "active" : ""}
-                onClick={() => setLayout("mosaic")}
-                title="Vista mosaico visual"
-              >
-                <Grid2X2 size={13} style={{ verticalAlign: "-2px" }} /> Mosaico
-              </button>
-            </div>
           </div>
         </div>
       )}
@@ -439,7 +420,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
           </button>
         </div>
       ) : layout === "shelf" || layout === "3d" ? (
-        <DollShelf items={filteredItems} mode={layout} onOpen={onOpenDoll}
+        <DollShelf shelves={shelves} items={filteredItems} mode={layout} onOpen={onOpenDoll}
           owned={owned} wish={wish} onToggleWish={onToggleWish}
           onToggleOwned={onMarkOwnedOnly} />
       ) : layout === "mosaic" ? (

@@ -1,6 +1,7 @@
 "use client";
 
-import { DollShelf, ShelfButtons, type ShelfMode } from "./DollShelf";
+import type { ShelfPreferences } from "@/types";
+import { DollShelf } from "./DollShelf";
 import { DollActions } from "./DollActions";
 import React, { useMemo, useState } from "react";
 import {
@@ -30,6 +31,9 @@ import {
 } from "@/utils/shop";
 
 interface CollectionManagerViewProps {
+  shelves: ShelfPreferences;
+  tab: ManagerTab;
+  setTab: (tab: ManagerTab) => void;
   wish: Record<string, boolean>;
   items: DollItem[];
   owned: Record<string, boolean>;
@@ -59,6 +63,8 @@ type ManagerSort =
   | "longest-stored";
 
 export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
+  shelves,
+  tab, setTab,
   wish,
   items,
   owned,
@@ -77,8 +83,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
   onOpenUploadPhotos,
   onOpenStorage,
 }) => {
-  const [layout, setLayout] = useState<ShelfMode | "list">("shelf");
-  const [tab, setTab] = useState<ManagerTab>("owned");
+  const layout = shelves.collection;
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("all");
   const [sort, setSort] = useState<ManagerSort>("year-asc");
@@ -190,15 +195,6 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
             Las muñecas que ya tienes. Toca cualquiera para añadir notas, fotos
             reales o marcarla favorita.
           </p>
-        </div>
-        <div className="section-intro-actions">
-          <button
-            type="button"
-            className="btn btn-pink btn-sm"
-            onClick={onOpenUploadPhotos}
-          >
-            <Camera size={14} /> Subir foto / pieza
-          </button>
         </div>
       </div>
 
@@ -320,11 +316,6 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
               <option value="longest-stored">Más tiempo sin salir</option>
             )}
           </select>
-          <div className="segmented shelf-switch" role="group" aria-label="Vista de colección">
-            <ShelfButtons mode={layout} onChange={setLayout} />
-            <button type="button" className={layout === "list" ? "active" : ""}
-              aria-pressed={layout === "list"} onClick={() => setLayout("list")}>Lista</button>
-          </div>
         </div>
       </div>
 
@@ -369,7 +360,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
           </div>
         </div>
       ) : layout !== "list" ? (
-        <DollShelf items={filteredList} mode={layout} onOpen={onOpenDoll}
+        <DollShelf shelves={shelves} items={filteredList} mode={layout} onOpen={onOpenDoll}
           owned={owned} wish={wish} onToggleWish={onToggleWish}
           onToggleOwned={onToggleOwned} />
       ) : (

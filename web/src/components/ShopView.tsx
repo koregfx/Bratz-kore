@@ -15,7 +15,6 @@ import {
   Receipt,
   RotateCcw,
   Search,
-  Settings,
   ShoppingBag,
   Sparkles,
   Store,
@@ -44,6 +43,8 @@ import {
 } from "@/utils/shop";
 
 interface ShopViewProps {
+  tab: ShopTab;
+  setTab: (tab: ShopTab) => void;
   items: DollItem[];
   owned: Record<string, boolean>;
   fav: Record<string, boolean>;
@@ -60,7 +61,6 @@ interface ShopViewProps {
   onOpenDoll: (dollId: string) => void;
   onOpenStorage: () => void;
   onOpenCollection: () => void;
-  onOpenShopSettings: () => void;
   onToggleShopEnabled: (enabled: boolean) => void;
   onOpenWeightedRandom: () => void;
 }
@@ -77,6 +77,7 @@ type ShopSort =
 type HistoryFilter = "all" | "purchase" | "return" | "points";
 
 export const ShopView: React.FC<ShopViewProps> = ({
+  tab, setTab,
   items,
   owned,
   fav,
@@ -93,11 +94,9 @@ export const ShopView: React.FC<ShopViewProps> = ({
   onOpenDoll,
   onOpenStorage,
   onOpenCollection,
-  onOpenShopSettings,
   onToggleShopEnabled,
   onOpenWeightedRandom,
 }) => {
-  const [tab, setTab] = useState<ShopTab>("shelf");
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("all");
   const [onlyAffordable, setOnlyAffordable] = useState(false);
@@ -367,13 +366,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 ? `${shop.linkedCard.label} (${maskRfidUid(shop.linkedCard.uid)})`
                 : "Tarjeta contactless lista"}
             </span>
-            <button
-              type="button"
-              className="mini-btn"
-              onClick={onOpenShopSettings}
-            >
-              <Settings size={12} /> Ajustes y RFID
-            </button>
             <button
               type="button"
               className="mini-btn"

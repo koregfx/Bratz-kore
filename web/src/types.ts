@@ -201,6 +201,13 @@ export type AppSection =
   | "purchases"
   | "shop"
   | "storage"
+  | "favorites"
+  | "displayed"
+  | "stored"
+  | "history"
+  | "settings"
+  | "appearance"
+  | "backup"
   | "admin";
 
 export type WishlistPriority = "grail" | "high" | "medium" | "low";
@@ -337,7 +344,15 @@ export type ThemeAccent =
   | "monster-night"
   | "cyber-teal";
 
+export interface ShelfPreferences {
+  collection: "shelf" | "3d" | "list";
+  wishlist: "shelf" | "3d" | "poster" | "mosaic";
+  lit: boolean;
+  angle: number;
+}
+
 export interface UserPreferences {
+  shelves: ShelfPreferences;
   displayName: string;
   favoriteBrand: string;
   themeAccent: ThemeAccent;
