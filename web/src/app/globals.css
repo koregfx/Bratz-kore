@@ -12980,7 +12980,7 @@ select.ctrl,
   height: var(--height);
   width: min(81%, calc(var(--height) * .615));
   transform-style: preserve-3d;
-  transform: rotateY(var(--turn));
+  transform: rotateY(0deg);
   color: #fff3d4;
 }
 
@@ -13060,11 +13060,38 @@ select.ctrl,
 
 [data-mode="3d"] .shelf-box {
   width: min(69%, calc(var(--height) * .56));
-  transform: rotateX(-6deg) rotateY(var(--turn)) translateZ(calc(var(--depth) / 2));
+  --half-depth: calc(var(--depth) / 2);
+  transform-origin: center center calc(-1 * var(--half-depth));
+  transform: translateZ(calc(-1 * var(--half-depth))) rotateX(0deg) rotateY(0deg);
+}
+
+[data-mode="3d"] .shelf-slot:is(:focus-visible, :active) .shelf-box {
+  transform: translate3d(0, -8px, 0) rotateX(-6deg) rotateY(var(--turn));
+}
+
+@media (hover: hover) {
+  [data-mode="3d"] .shelf-slot:hover .shelf-box {
+    transform: translate3d(0, -8px, 0) rotateX(-6deg) rotateY(var(--turn));
+  }
+}
+
+[data-mode="3d"] .shelf-slot {
+  perspective-origin: center;
+}
+
+[data-mode="3d"] .box-window::after {
+  background-size: 175% 100%;
+  background-position: 0% center;
+}
+
+[data-mode="3d"] .shelf-slot:is(:hover, :focus-visible, :active) .box-window::after {
+  background-position: 100% center;
 }
 
 .box-spine {
-  inset-block: 0;
+  /* Vertical lettering changes the block axis. Anchor both spines to the full box height. */
+  top: 0;
+  height: 100%;
   width: var(--depth);
   writing-mode: vertical-rl;
   display: flex;
@@ -13117,6 +13144,12 @@ select.ctrl,
 
 @media (prefers-reduced-motion: no-preference) {
   .shelf-box { transition: translate .22s ease; }
-  .shelf-slot:is(:hover, :focus-visible) .shelf-box { translate: 0 -7px; }
+  [data-mode="shelf"] .shelf-slot:is(:hover, :focus-visible) .shelf-box { translate: 0 -7px; }
+  [data-mode="3d"] .shelf-box {
+    transition: transform .58s cubic-bezier(.22, 1.18, .32, 1);
+  }
+  [data-mode="3d"] .box-window::after {
+    transition: background-position .65s ease-in-out;
+  }
   .shelf-slot::before { transition: opacity .25s; }
 }

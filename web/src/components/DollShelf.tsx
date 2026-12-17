@@ -32,7 +32,7 @@ export function DollShelf({ items, mode, onOpen, owned, wish, onToggleOwned, onT
   mode: ShelfMode;
   onOpen: (id: string) => void;
 }) {
-  const [angle, setAngle] = useState(-28);
+  const [angle, setAngle] = useState(-36);
   const [lit, setLit] = useState(true);
   const spatial = mode === "3d";
   return (
@@ -44,7 +44,7 @@ export function DollShelf({ items, mode, onOpen, owned, wish, onToggleOwned, onT
         </button>
         {spatial && (
           <label className="shelf-angle">
-            Giro
+            Giro al señalar
             <input type="range" min="-62" max="62" value={angle}
               onChange={(event) => setAngle(event.target.valueAsNumber)} />
             <output>{angle}°</output>
