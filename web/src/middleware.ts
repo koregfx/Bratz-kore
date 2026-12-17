@@ -11,6 +11,18 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
+  // Supabase can fall back to the Site URL instead of the requested callback.
+  const { pathname, searchParams } = request.nextUrl;
+  if (pathname === "/auth/callback") return NextResponse.next();
+  if (pathname === "/" && (searchParams.has("code") || searchParams.has("error_description"))) {
+    const callback = new URL("/auth/callback", request.url);
+    for (const key of ["code", "error"]) {
+      const value = searchParams.get(key);
+      if (value) callback.searchParams.set(key, value);
+    }
+    return NextResponse.redirect(callback, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {

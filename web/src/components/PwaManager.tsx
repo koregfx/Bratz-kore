@@ -46,7 +46,7 @@ export const PwaStatusBars: React.FC<PwaStatusBarsProps> = ({
           aria-label="Instalar aplicación"
         >
           <img
-            src="/icons/icon-192.png"
+            src="/icons/orbit-192.png"
             alt=""
             className="pwa-install-icon"
             width={44}

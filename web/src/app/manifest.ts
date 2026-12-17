@@ -19,25 +19,25 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["lifestyle", "shopping", "utilities", "entertainment"],
     icons: [
       {
-        src: "/icons/icon-192.png",
+        src: "/icons/orbit-192.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/icon-512.png",
+        src: "/icons/orbit-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/icon-maskable-192.png",
+        src: "/icons/orbit-maskable-192.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "maskable",
       },
       {
-        src: "/icons/icon-maskable-512.png",
+        src: "/icons/orbit-maskable-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",
@@ -51,7 +51,7 @@ export default function manifest(): MetadataRoute.Manifest {
         url: "/?section=collection",
         icons: [
           {
-            src: "/icons/icon-192.png",
+            src: "/icons/orbit-192.png",
             sizes: "192x192",
             type: "image/png",
           },
@@ -64,7 +64,7 @@ export default function manifest(): MetadataRoute.Manifest {
         url: "/?section=wishlist",
         icons: [
           {
-            src: "/icons/icon-192.png",
+            src: "/icons/orbit-192.png",
             sizes: "192x192",
             type: "image/png",
           },
@@ -77,7 +77,7 @@ export default function manifest(): MetadataRoute.Manifest {
         url: "/?section=purchases",
         icons: [
           {
-            src: "/icons/icon-192.png",
+            src: "/icons/orbit-192.png",
             sizes: "192x192",
             type: "image/png",
           },
@@ -90,7 +90,7 @@ export default function manifest(): MetadataRoute.Manifest {
         url: "/?action=upload",
         icons: [
           {
-            src: "/icons/icon-192.png",
+            src: "/icons/orbit-192.png",
             sizes: "192x192",
             type: "image/png",
           },

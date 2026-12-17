@@ -260,6 +260,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   } | null>(null);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [authFailure, setAuthFailure] = useState("");
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
   const [collectionsModalOpen, setCollectionsModalOpen] = useState(false);
@@ -408,9 +409,18 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       let mutatedUrl = false;
-      if (url.searchParams.has("auth_error")) {
-        showToast("No se pudo completar el inicio de sesión en Supabase");
+      const failure = url.searchParams.get("auth_error");
+      if (failure || url.searchParams.has("auth_return")) {
+        if (failure || !initialUserRef.current) {
+          setAuthFailure(failure === "cancelled"
+            ? "Se canceló el acceso. Puedes volver a intentarlo."
+            : failure === "provider" || failure === "missing"
+              ? "El proveedor no completó la autorización. Vuelve a iniciar sesión."
+              : "No se pudo guardar la sesión. Permite las cookies y repite el acceso en el mismo navegador.");
+          setAuthModalOpen(true);
+        }
         url.searchParams.delete("auth_error");
+        url.searchParams.delete("auth_return");
         mutatedUrl = true;
       }
 
@@ -4278,9 +4288,11 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       />
 
       <AuthModal
+        key={authFailure}
+        initialError={authFailure}
         open={authModalOpen}
         supabaseConfigured={supabaseConfigured}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => { setAuthFailure(""); setAuthModalOpen(false); }}
         onAuthSuccess={showToast}
       />
 

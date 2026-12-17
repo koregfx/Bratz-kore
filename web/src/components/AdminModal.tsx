@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminUsers } from "./AdminUsers";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -22,6 +23,7 @@ import {
   Sparkles,
   Trash2,
   Unlink,
+  Users,
   X,
 } from "lucide-react";
 import type {
@@ -178,6 +180,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const baseItems = useMemo(() => includeAdminCreatedDolls(catalogBaseItems, overrides), [catalogBaseItems, overrides]);
   const [createError, setCreateError] = useState("");
   const [newDoll, setNewDoll] = useState({ title: "", brand: "", character: "", line: "", year: "", generation: "", type: "Muñeca", source: "", image: "" });
+  const [showUsers, setShowUsers] = useState(false);
   const [tab, setTab] = useState<AdminTab>(initialTab);
   const [mobileScreen, setMobileScreen] = useState<"home" | "picker" | "editor">(initialDollId ? "editor" : "home");
   const mobileHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -257,6 +260,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     wasOpenRef.current = true;
 
     if (justOpened) {
+      setShowUsers(false);
       setTab(initialTab);
       setMobileScreen(initialDollId ? "editor" : "home");
       setMergeCandidateId("");
@@ -416,6 +420,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   );
 
   if (!open) return null;
+  if (showUsers && !isLocalOnly) {
+    return <AdminUsers onBack={() => setShowUsers(false)} />;
+  }
 
   const buildRecordWithBadges = (
     nextDraft: CatalogOverrideRecord,
@@ -744,6 +751,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {!isLocalOnly && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowUsers(true)}>
+                <Users size={15} /> Usuarios
+              </button>
+            )}
             {onOpenCollectionsModal && (
               <button
                 type="button"
@@ -781,6 +793,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         <div className="admin-mobile-home">
           <p>¿Qué quieres hacer?</p>
           <div className="admin-task-list">
+            {!isLocalOnly && (
+              <button type="button" className="admin-task-card" onClick={() => setShowUsers(true)}>
+                <Users size={22} /><span><strong>Usuarios</strong><small>Gestiona los permisos de administrador.</small></span>
+              </button>
+            )}
             {([
               ["create", Plus, "Nueva muñeca", "Añade una muñeca al catálogo."],
               ["meta", Pencil, "Editar una muñeca", "Cambia su nombre, colección y otros datos."],

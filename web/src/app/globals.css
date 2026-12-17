@@ -13153,3 +13153,57 @@ select.ctrl,
   }
   .shelf-slot::before { transition: opacity .25s; }
 }
+
+.admin-users {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: clamp(14px, 3vw, 32px);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  overflow-wrap: anywhere;
+}
+
+.admin-users header, .admin-users li, .account-confirm, .account-role {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-users header, .admin-users li { justify-content: space-between; }
+.admin-users .ctrl { width: 100%; }
+.admin-users small { display: block; margin-top: 6px; color: var(--ink-2); }
+.admin-users ul { padding: 0; list-style: none; }
+.admin-users li { padding: 16px 0; border-top: 1px solid var(--rule); }
+.admin-users li > div { min-width: 0; }
+.admin-users [role="alert"] { color: var(--danger); }
+.account-role { color: var(--owned); font-size: .86rem; font-weight: 600; }
+.account-confirm { flex-basis: 100%; padding: 14px; border-radius: var(--radius-md); background: var(--accent-soft); }
+.account-confirm p { flex-basis: 100%; margin: 0; }
+
+.google-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid light-dark(#bdc1c6, #8e918f);
+  background: light-dark(#fff, #131314);
+  color: light-dark(#1f1f1f, #e3e3e3);
+  font: 600 .92rem var(--font-sans);
+  cursor: pointer;
+  box-shadow: 0 2px 4px #1513240a;
+  transition: box-shadow .18s ease, border-color .18s ease;
+}
+
+.google-login:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 3px 12px #1513241a;
+}
+
+.google-login:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.google-login:disabled { opacity: .7; cursor: wait; }
