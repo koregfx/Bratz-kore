@@ -123,6 +123,13 @@ export function buildExternalSearchLaunchers(
       hint: "Búsqueda completa de imágenes en Google",
     },
     {
+      id: "youloveit",
+      label: "YouLoveIt",
+      category: "google",
+      url: `https://www.google.com/search?udm=2&q=${encodeURIComponent(`${q} site:youloveit.com`)}`,
+      hint: "Fotos de YouLoveIt en Google Imágenes",
+    },
+    {
       id: "google-instagram",
       label: "Google · Instagram",
       category: "google",
@@ -418,6 +425,10 @@ export function classifyImageDomain(
     domain = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
   } catch {
     domain = "";
+  }
+
+  if (domain === "youloveit.com" || domain.endsWith(".youloveit.com")) {
+    return { domain, displaySource: "YouLoveIt", isSocial: false };
   }
 
   for (const rule of SOCIAL_DOMAIN_RULES) {

@@ -410,7 +410,7 @@ export interface FiltersState {
   view: ViewMode;
 }
 
-export type ImageSearchPlatformScope = "all" | "google" | "social" | "wikis";
+export type ImageSearchPlatformScope = "all" | "google" | "social" | "wikis" | "youloveit";
 
 export type ImageSearchSourceId =
   | "google_cse"

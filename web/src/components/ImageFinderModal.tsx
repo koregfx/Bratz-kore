@@ -75,6 +75,7 @@ interface ImageFinderModalProps {
 
 const PRIMARY_LAUNCHER_IDS = new Set([
   "google-images",
+  "youloveit",
   "pinterest",
   "instagram",
   "tiktok",
@@ -573,7 +574,7 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
       const primary = launchers.filter((l) => PRIMARY_LAUNCHER_IDS.has(l.id));
       const secondary = launchers.filter((l) => !PRIMARY_LAUNCHER_IDS.has(l.id));
       const googleUrl =
-        primary.find((l) => l.id === "google-images")?.url ||
+        primary.find((l) => l.id === (activeTab === "youloveit" ? "youloveit" : "google-images"))?.url ||
         launchers[0]?.url ||
         "";
       return {
@@ -581,7 +582,7 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
         secondaryLaunchers: secondary,
         primaryGoogleUrl: googleUrl,
       };
-    }, [launchers]);
+    }, [launchers, activeTab]);
 
   const filteredPickerDolls = useMemo(() => {
     if (!availableDolls.length) return [];
@@ -990,6 +991,15 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
             onClick={() => handleTabChange("google")}
           >
             <Globe size={14} /> Google / Web
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "youloveit"}
+            className={`upload-tab ${activeTab === "youloveit" ? "active" : ""}`}
+            onClick={() => handleTabChange("youloveit")}
+          >
+            <Search size={14} /> YouLoveIt
           </button>
           <button
             type="button"
@@ -1602,7 +1612,7 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
                       rel="noopener noreferrer"
                       className="btn btn-pink btn-sm"
                     >
-                      <Globe size={14} /> Abrir en Google Imágenes{" "}
+                      <Globe size={14} /> {"Abrir " + (activeTab === "youloveit" ? "YouLoveIt en Google Imágenes" : "en Google Imágenes")}{" "}
                       <ExternalLink size={12} />
                     </a>
                   )}

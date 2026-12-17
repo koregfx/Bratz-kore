@@ -1,5 +1,6 @@
 "use client";
 
+import { CatalogUpdates } from "./CatalogUpdates";
 import { AdminUsers } from "./AdminUsers";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -46,7 +47,7 @@ import {
 } from "@/utils/overrides";
 import { ImageFinderModal } from "@/components/ImageFinderModal";
 
-export type AdminTab = "create" | "merge" | "variants" | "meta" | "images" | "summary";
+export type AdminTab = "updates" | "create" | "merge" | "variants" | "meta" | "images" | "summary";
 
 interface AdminModalProps {
   open: boolean;
@@ -189,7 +190,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const chooseTask = (task: AdminTab) => {
     setTab(task);
     setPickerQuery("");
-    setMobileScreen(task === "create" || task === "summary" ? "editor" : "picker");
+    setMobileScreen(task === "updates" || task === "create" || task === "summary" ? "editor" : "picker");
   };
 
   useEffect(() => {
@@ -723,6 +724,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     </div>
   );
 
+  const youLoveItLink = (
+    <a href="https://www.youloveit.com/dolls/" target="_blank" rel="noopener noreferrer">
+      Consultar novedades en YouLoveIt ↗
+    </a>
+  );
+
   const renderNewDollField = (field: keyof typeof newDoll, label: string, type: "text" | "url" | "number") => (
     <label>{label}
       <input className="ctrl" type={type} value={newDoll[field]}
@@ -737,7 +744,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const taskLabels: Record<AdminTab, string> = {
     create: "Nueva muñeca", meta: "Editar datos", images: "Gestionar fotos",
-    variants: "Crear versiones", merge: "Unir duplicados", summary: "Historial de cambios",
+    updates: "Actualizaciones", variants: "Crear versiones", merge: "Unir duplicados", summary: "Historial de cambios",
   };
 
   const mergedParent =
@@ -831,6 +838,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </button>
             )}
             {([
+              ["updates", ListChecks, "Actualizaciones", "Revisa novedades antes de añadirlas."],
               ["create", Plus, "Nueva muñeca", "Añade una muñeca al catálogo."],
               ["meta", Pencil, "Editar una muñeca", "Cambia su nombre, colección y otros datos."],
               ["images", ImagePlus, "Añadir o cambiar fotos", "Busca imágenes y elige una portada."],
@@ -891,7 +899,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     onClick={() => {
                       setSelectedId(item.id);
                       setMobileScreen("editor");
-                      if (tab === "summary" || tab === "create") setTab("meta");
+                      if (tab === "updates" || tab === "summary" || tab === "create") setTab("meta");
                     }}
                   >
                     <img
@@ -925,6 +933,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           {/* RIGHT: EDITOR WORKSPACE */}
           <div className="admin-editor">
             <div className="admin-tabs" role="tablist">
+              <button type="button" className={tab === "updates" ? "active" : ""}
+                onClick={() => setTab("updates")}>
+                <ListChecks size={14} /> Actualizaciones
+              </button>
               <button
                 type="button"
                 className={tab === "merge" ? "active" : ""}
@@ -965,7 +977,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </button>
             </div>
 
-            {selectedBase && draft && tab !== "summary" && tab !== "create" && (
+            {selectedBase && draft && tab !== "updates" && tab !== "summary" && tab !== "create" && (
               <div className="admin-selected-banner">
                 <img
                   src={draft.coverOverride || selectedBase.cover || undefined}
@@ -1006,6 +1018,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 <button type="button" className="btn btn-ghost btn-sm admin-mobile-change" disabled={busy}
                   onClick={() => setMobileScreen("picker")}>Cambiar muñeca</button>
               </div>
+            )}
+
+            {tab === "updates" && (
+              <CatalogUpdates items={baseItems} overrides={overrides} providers={availableProviders}
+                busy={busy} setBusy={setBusy}
+                save={(row, provider, reviewed) => onSaveOverride({
+                  ...buildEmptyOverride(ADMIN_DOLL_PREFIX + row.id),
+                  title: row.title, brand: row.brand, year: row.year, type: "Muñeca",
+                  source: provider, adminNotes: [reviewed, provider, row.url].filter(Boolean).join(" · "),
+                })}
+              />
             )}
 
             {tab === "create" && (
@@ -1052,6 +1075,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     {renderNewDollField("generation", "Generación", "text")}
                     {renderNewDollField("type", "Tipo", "text")}
                     {renderNewDollField("source", "Proveedor / fuente", "text")}
+                    {newDoll.source.trim().toLowerCase() === "youloveit" && youLoveItLink}
                   </div>
                 </details>
                 {createError && <p role="alert">{createError}</p>}
@@ -2158,6 +2182,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       }
                       placeholder="Ej. Oficial, Archivo, Externo..."
                     />
+                    {(draft.source ?? selectedBase.source ?? "").trim().toLowerCase() === "youloveit" && youLoveItLink}
                   </div>
 
                   <div className="auth-field">

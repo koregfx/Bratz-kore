@@ -20,6 +20,7 @@ export const DEFAULT_PROVIDER_SUGGESTIONS = [
   "Archivo",
   "Catálogo",
   "Comunidad",
+  "YouLoveIt",
   "Externo",
 ] as const;
 

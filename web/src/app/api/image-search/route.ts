@@ -11,6 +11,7 @@ const VALID_SCOPES = new Set<ImageSearchPlatformScope>([
   "google",
   "social",
   "wikis",
+  "youloveit",
 ]);
 
 export async function GET(request: Request) {

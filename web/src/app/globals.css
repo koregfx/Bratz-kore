@@ -13292,6 +13292,16 @@ select.ctrl,
   .archive-header .top-bar-left { min-width: 0; }
 }
 
+.catalog-updates { overflow-wrap: anywhere; }
+.catalog-updates :is(select, textarea, input[type="file"]) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.catalog-updates textarea.ctrl { height: auto; resize: vertical; }
+.catalog-updates .update-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.catalog-updates a { text-decoration: underline; }
+
 /* Section actions and settings */
 .archive-header { flex-wrap: wrap; }
 .page-actions, .settings-links {

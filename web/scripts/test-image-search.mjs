@@ -315,3 +315,12 @@ test("extractImagesFromHtml extracts OG, Twitter, JSON-LD and img tags cleanly",
     ],
   );
 });
+
+test("YouLoveIt limits external searches and identifies the provider by hostname", () => {
+  const link = imageSearchMod.buildExternalSearchLaunchers("Bratz Jade").find(l => l.id === "youloveit");
+  assert.equal(new URL(link.url).searchParams.get("q"), "Bratz Jade site:youloveit.com");
+  for (const host of ["www.youloveit.com", "youloveit.com", "images.youloveit.com"]) {
+    assert.equal(imageSearchMod.classifyImageDomain("https://" + host, "Web").displaySource, "YouLoveIt");
+  }
+  assert.notEqual(imageSearchMod.classifyImageDomain("https://notyouloveit.com").displaySource, "YouLoveIt");
+});

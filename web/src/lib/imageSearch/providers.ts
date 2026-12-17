@@ -1503,6 +1503,11 @@ export async function runImageSearch(params: {
       searchReddit(cleanQuery, cleanBrand),
       searchBluesky(cleanQuery),
     );
+  } else if (scope === "youloveit") {
+    tasks.push(searchPrimaryConfiguredWebEngine(`${cleanQuery} site:youloveit.com`, "google").then(result => {
+      const items = result.items.filter(item => item.sourceName === "YouLoveIt");
+      return { items, status: { ...result.status, label: "YouLoveIt", count: items.length } };
+    }));
   } else if (scope === "google") {
     tasks.push(searchPrimaryConfiguredWebEngine(cleanQuery, "google"));
   } else if (scope === "social") {

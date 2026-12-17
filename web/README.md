@@ -106,3 +106,24 @@ pnpm supabase:verify   # Prueba Auth, triggers, RLS de usuario/admin y Storage p
 pnpm supabase:push --remote --dry-run  # Lista migraciones pendientes en el proyecto Cloud enlazado
 pnpm supabase:stop     # Detiene los contenedores locales
 ```
+
+## Actualizaciones manuales del catálogo
+
+En Administración → Actualizaciones pulsa «Actualizar» para consultar los canales RSS y Atom de Bratz, Mattel Creations y YouLoveIt. Se comparan los títulos recientes de Bratz y Monster High con el catálogo. Revisa las fuentes antes de confirmar, especialmente los anuncios de colecciones completas.
+
+Para importar otras fuentes, abre «Otras fuentes e importación manual» y elige un proveedor. Pega datos y pulsa «Revisar novedades» o abre un TSV/TXT UTF-8 sin cabecera para iniciar la revisión. Cada línea contiene nombre, marca y, opcionalmente, año y URL HTTPS, separados por tabulaciones o barras verticales. Máximo 500 filas y 500 KB por archivo.
+
+```text
+Jade | Bratz | 2026 | https://example.org/jade
+Cloe | Bratz
+```
+
+Solo se guardan altas marcadas y confirmadas. La selección se pierde al salir de la pestaña. Los posibles duplicados se omiten por coincidencia de nombre normalizado y compatibilidad de marca y año. Si hay errores de guardado, revisa las filas marcadas antes de reintentar.
+
+Para habilitar «Consultar proveedor y revisar», configura antes de compilar una fuente autorizada en el mismo formato en .env.local y reinicia o recompila la aplicación.
+
+```dotenv
+NEXT_PUBLIC_CATALOG_FEEDS='{"Proveedor autorizado":"https://example.org/catalogo.tsv"}'
+```
+
+Las URL son públicas. No incluyas secretos. El servidor debe permitir CORS desde la aplicación y responder sin redirecciones ni credenciales. No hay consultas programadas.
