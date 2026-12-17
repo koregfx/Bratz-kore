@@ -1,109 +1,113 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Bricolage_Grotesque,
-  Chakra_Petch,
-  Cinzel,
-  Cormorant_Garamond,
-  DM_Sans,
-  Fraunces,
-  Fredoka,
-  IBM_Plex_Mono,
-  JetBrains_Mono,
-  Newsreader,
-  Quicksand,
-  Space_Grotesk,
-} from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import "./mobile.css";
 
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
+const newsreader = localFont({
+  src: [
+    { path: "./fonts/newsreader/newsreader-latin-wght-normal.woff2", weight: "400 700", style: "normal" },
+    { path: "./fonts/newsreader/newsreader-latin-wght-italic.woff2", weight: "400 700", style: "italic" },
+  ],
   variable: "--font-newsreader",
 });
 
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const dmSans = localFont({
+  src: [
+    { path: "./fonts/dm-sans/dm-sans-latin-wght-normal.woff2", weight: "400 700", style: "normal" },
+  ],
   variable: "--font-dm-sans",
 });
 
-const ibmMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const ibmMono = localFont({
+  src: [
+    { path: "./fonts/ibm-plex-mono/ibm-plex-mono-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/ibm-plex-mono/ibm-plex-mono-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/ibm-plex-mono/ibm-plex-mono-latin-600-normal.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-ibm-mono",
 });
 
-const fredoka = Fredoka({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const fredoka = localFont({
+  src: [
+    { path: "./fonts/fredoka/fredoka-latin-wght-normal.woff2", weight: "400 700", style: "normal" },
+  ],
   preload: false,
   display: "swap",
   variable: "--font-fredoka",
 });
 
-const quicksand = Quicksand({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const quicksand = localFont({
+  src: [
+    { path: "./fonts/quicksand/quicksand-latin-wght-normal.woff2", weight: "400 700", style: "normal" },
+  ],
   preload: false,
   display: "swap",
   variable: "--font-quicksand",
 });
 
-const bricolage = Bricolage_Grotesque({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const bricolage = localFont({
+  src: [
+    { path: "./fonts/bricolage-grotesque/bricolage-grotesque-latin-wght-normal.woff2", weight: "400 700", style: "normal" },
+  ],
   preload: false,
   display: "swap",
   variable: "--font-bricolage",
 });
 
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
+const fraunces = localFont({
+  src: [
+    { path: "./fonts/fraunces/fraunces-latin-wght-normal.woff2", weight: "400 700", style: "normal" },
+    { path: "./fonts/fraunces/fraunces-latin-wght-italic.woff2", weight: "400 700", style: "italic" },
+  ],
   preload: false,
   display: "swap",
   variable: "--font-fraunces",
 });
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const spaceGrotesk = localFont({
+  src: [
+    { path: "./fonts/space-grotesk/space-grotesk-latin-wght-normal.woff2", weight: "400 700", style: "normal" },
+  ],
   preload: false,
   display: "swap",
   variable: "--font-space-grotesk",
 });
 
-const cormorant = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  style: ["normal", "italic"],
+const cormorant = localFont({
+  src: [
+    { path: "./fonts/cormorant-garamond/cormorant-garamond-latin-wght-normal.woff2", weight: "500 700", style: "normal" },
+    { path: "./fonts/cormorant-garamond/cormorant-garamond-latin-wght-italic.woff2", weight: "500 700", style: "italic" },
+  ],
   preload: false,
   display: "swap",
   variable: "--font-cormorant",
 });
 
-const cinzel = Cinzel({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
+const cinzel = localFont({
+  src: [
+    { path: "./fonts/cinzel/cinzel-latin-wght-normal.woff2", weight: "500 700", style: "normal" },
+  ],
   preload: false,
   display: "swap",
   variable: "--font-cinzel",
 });
 
-const chakraPetch = Chakra_Petch({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const chakraPetch = localFont({
+  src: [
+    { path: "./fonts/chakra-petch/chakra-petch-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/chakra-petch/chakra-petch-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/chakra-petch/chakra-petch-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/chakra-petch/chakra-petch-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
   preload: false,
   display: "swap",
   variable: "--font-chakra-petch",
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const jetbrainsMono = localFont({
+  src: [
+    { path: "./fonts/jetbrains-mono/jetbrains-mono-latin-wght-normal.woff2", weight: "400 600", style: "normal" },
+  ],
   preload: false,
   display: "swap",
   variable: "--font-jetbrains-mono",
