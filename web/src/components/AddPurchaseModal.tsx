@@ -26,7 +26,7 @@ import type {
   PurchaseCondition,
   WishlistItemMeta,
 } from "@/types";
-import { norm } from "@/utils/catalog";
+import { dollMatcher, norm } from "@/utils/catalog";
 import {
   formatCurrency,
   formatShortPurchaseDate,
@@ -272,7 +272,7 @@ export const AddPurchaseModal: React.FC<AddPurchaseModalProps> = ({
 
   const pickerMatches = useMemo(() => {
     const qNorm = norm(pickerQuery.trim());
-    const tokens = qNorm ? qNorm.split(/\s+/).filter(Boolean) : [];
+    const matches = dollMatcher(qNorm);
     const wishlistMatches: (typeof indexedItems)[number][] = [];
     const catalogMatches: (typeof indexedItems)[number][] = [];
 
@@ -282,7 +282,7 @@ export const AddPurchaseModal: React.FC<AddPurchaseModalProps> = ({
       if (pickerScope === "missing" && owned[item.id]) continue;
       if (pickerBrand !== "all" && (item.brand || "") !== pickerBrand) continue;
 
-      if (tokens.length > 0 && !tokens.every((t) => entry.hay.includes(t))) {
+      if (!matches(entry.hay)) {
         continue;
       }
 

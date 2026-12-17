@@ -24,7 +24,7 @@ import {
   computeGoalProgress,
   getCharColor,
   getGoalTypeLabel,
-  norm,
+  dollMatcher, norm,
 } from "../utils/catalog";
 
 interface GoalModalProps {
@@ -164,15 +164,17 @@ export const GoalModal: React.FC<GoalModalProps> = ({
 
   const filteredLines = useMemo(() => {
     const q = norm(lineSearch.trim());
+    const matches = dollMatcher(q);
     if (!q) return scopedLines;
-    return scopedLines.filter((l) => norm(l).includes(q));
+    return scopedLines.filter((l) => matches(norm(l)));
   }, [scopedLines, lineSearch]);
 
   const filteredDolls = useMemo(() => {
     const q = norm(dollSearch.trim());
+    const matches = dollMatcher(q);
     if (!q) return scopedItems;
     return scopedItems.filter((d) =>
-      norm(`${d.title} ${d.brand || ""} ${d.character} ${d.line}`).includes(q),
+      matches(norm(`${d.title} ${d.brand || ""} ${d.character} ${d.line}`)),
     );
   }, [scopedItems, dollSearch]);
 

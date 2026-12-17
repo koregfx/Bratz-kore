@@ -27,7 +27,7 @@ import type {
   ImageSearchResponse,
   ImageSearchResult,
 } from "@/types";
-import { norm } from "@/utils/catalog";
+import { newestFirst, dollMatcher, norm } from "@/utils/catalog";
 import {
   buildDollImageQuery,
   buildExternalSearchLaunchers,
@@ -587,21 +587,17 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
   const filteredPickerDolls = useMemo(() => {
     if (!availableDolls.length) return [];
     const q = norm(dollPickerQuery.trim());
+    const matches = dollMatcher(q);
     const base = q
       ? availableDolls.filter((d) =>
-          norm(
+          matches(norm(
             `${d.title} ${d.brand || ""} ${d.character} ${d.line} ${d.year || ""}`,
-          ).includes(q),
+          )),
         )
       : availableDolls;
 
     return [...base]
-      .sort((a, b) => {
-        const aMissing = a.count === 0 || !a.cover ? 0 : 1;
-        const bMissing = b.count === 0 || !b.cover ? 0 : 1;
-        if (aMissing !== bMissing) return aMissing - bMissing;
-        return a.title.localeCompare(b.title, "es");
-      })
+      .sort(newestFirst)
       .slice(0, 60);
   }, [availableDolls, dollPickerQuery]);
 

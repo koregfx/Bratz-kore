@@ -59,6 +59,7 @@ import {
   computeGoalProgress,
   createDefaultGoals,
   DEFAULT_PREFERENCES,
+  newestFirst,
   compareReleaseYear,
   getBrandColor,
   getCharColor,
@@ -68,7 +69,7 @@ import {
   isCollectorItem,
   loadLocalPreferences,
   loadUserState,
-  norm,
+  dollMatcher, norm,
   parseUserState,
   saveLocalPreferences,
   saveUserState,
@@ -250,7 +251,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     character: "all",
     line: "all",
     status: "all",
-    sort: "year-asc",
+    sort: "year-desc",
     view: "grid",
   });
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
@@ -1135,7 +1136,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       })
       .filter((x): x is DollItem => x !== null);
 
-    return [...mergedCatalog, ...customItems];
+    return [...mergedCatalog, ...customItems].sort(newestFirst);
   }, [
     curatedCatalogItems,
     photosByDollId,
@@ -1345,6 +1346,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   // Filtered & sorted items
   const filteredItems = useMemo(() => {
     const q = norm(filters.query.trim());
+    const matches = dollMatcher(q);
     const list = items.filter((item) => {
       if (filters.brand !== "all" && item.brand !== filters.brand) return false;
       if (
@@ -1428,7 +1430,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         const hay = norm(
           `${item.title} ${item.brand || ""} ${item.character} ${item.line} ${item.variantLabel || ""} ${(item.providers || []).join(" ")} ${item.generation || ""} ${item.year || ""} ${item.type} ${item.badges.join(" ")} ${attrVals} ${userState.notes[item.id] || ""} ${captions}`,
         );
-        if (!hay.includes(q)) return false;
+        if (!matches(hay)) return false;
       }
       return true;
     });
@@ -1438,10 +1440,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         case "title-desc":
           return b.title.localeCompare(a.title, "es");
         case "year-desc":
-          return (
-            (b.year || 0) - (a.year || 0) ||
-            a.title.localeCompare(b.title, "es")
-          );
+          return newestFirst(a, b);
         case "year-asc":
           return compareReleaseYear(a, b);
         case "photos-desc":
@@ -1517,6 +1516,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     }
     const core = mergedCoreCharacters;
     const keys = [...map.keys()].sort((a, b) => {
+      // The first item in each group is its newest release.
+      if (filters.sort === "year-desc") return 0;
       if (filters.view === "year") {
         if (a === "Sin año") return 1;
         if (b === "Sin año") return -1;
@@ -1542,7 +1543,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       remaining -= slice.length;
     }
     return out;
-  }, [filteredItems, filters.view, mergedCoreCharacters, visibleCount]);
+  }, [filteredItems, filters.view, filters.sort, mergedCoreCharacters, visibleCount]);
 
   // Actions
   const toggleOwned = useCallback(

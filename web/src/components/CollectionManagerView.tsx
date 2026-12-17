@@ -20,7 +20,7 @@ import type {
   DollRotationStats,
   OwnShopState,
 } from "@/types";
-import { compareReleaseYear, norm } from "@/utils/catalog";
+import { newestFirst, compareReleaseYear, dollMatcher, norm } from "@/utils/catalog";
 import {
   compareByStorageWait,
   computeStorageWaitInfo,
@@ -86,7 +86,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
   const layout = shelves.collection;
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("all");
-  const [sort, setSort] = useState<ManagerSort>("year-asc");
+  const [sort, setSort] = useState<ManagerSort>("year-desc");
 
   const effectiveTab: ManagerTab =
     !shop.enabled && (tab === "displayed" || tab === "stored") ? "owned" : tab;
@@ -120,6 +120,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
 
   const filteredList = useMemo(() => {
     const q = norm(query.trim());
+    const matches = dollMatcher(q);
     const list = items.filter((item) => {
       if (brand !== "all" && item.brand !== brand) return false;
       const isOwned = Boolean(owned[item.id]);
@@ -144,7 +145,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
         const hay = norm(
           `${item.title} ${item.brand || ""} ${item.character} ${item.line} ${item.year || ""} ${notes[item.id] || ""}`,
         );
-        if (!hay.includes(q)) return false;
+        if (!matches(hay)) return false;
       }
       return true;
     });
@@ -156,7 +157,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
         case "year-asc":
           return compareReleaseYear(a, b);
         case "year-desc":
-          return (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title, "es");
+          return newestFirst(a, b);
         case "character":
           return (
             a.character.localeCompare(b.character, "es") ||

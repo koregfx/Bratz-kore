@@ -26,7 +26,7 @@ import type {
   OwnShopState,
   ShopPurchaseItem,
 } from "@/types";
-import { compareReleaseYear, norm } from "@/utils/catalog";
+import { newestFirst, compareReleaseYear, dollMatcher, norm } from "@/utils/catalog";
 import {
   buildWeightedStoredPool,
   compareByStorageWait,
@@ -100,7 +100,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("all");
   const [onlyAffordable, setOnlyAffordable] = useState(false);
-  const [sort, setSort] = useState<ShopSort>("year-asc");
+  const [sort, setSort] = useState<ShopSort>("year-desc");
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [nowTick, setNowTick] = useState(() => Date.now());
 
@@ -173,6 +173,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
   const filteredShelf = useMemo(() => {
     const q = norm(query.trim());
+    const matches = dollMatcher(q);
     const list = storedItems.filter((item) => {
       if (brand !== "all" && item.brand !== brand) return false;
       const price = getEffectiveDollPrice(
@@ -185,7 +186,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
         const hay = norm(
           `${item.title} ${item.brand || ""} ${item.character} ${item.line} ${item.year || ""}`,
         );
-        if (!hay.includes(q)) return false;
+        if (!matches(hay)) return false;
       }
       return true;
     });
@@ -206,7 +207,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
         case "year-asc":
           return compareReleaseYear(a, b);
         case "year-desc":
-          return (b.year || 0) - (a.year || 0) || priceA - priceB;
+          return newestFirst(a, b);
         case "longest-stored":
           return (
             compareByStorageWait(a.id, b.id, dollRotation, nowDate) ||

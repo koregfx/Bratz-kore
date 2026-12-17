@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import type { DollItem, UserPhotoRecord } from "../types";
-import { norm } from "../utils/catalog";
+import { dollMatcher, norm } from "../utils/catalog";
 import { ImageFinderModal } from "./ImageFinderModal";
 
 interface UploadPhotosModalProps {
@@ -91,9 +91,10 @@ export const UploadPhotosModal: React.FC<UploadPhotosModalProps> = ({
 
   const filteredDolls = useMemo(() => {
     const q = norm(dollSearch.trim());
+    const matches = dollMatcher(q);
     if (!q) return items;
     return items.filter((d) =>
-      norm(`${d.title} ${d.character} ${d.line}`).includes(q),
+      matches(norm(`${d.title} ${d.character} ${d.line}`)),
     );
   }, [items, dollSearch]);
 

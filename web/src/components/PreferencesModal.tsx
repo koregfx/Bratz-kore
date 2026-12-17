@@ -12,7 +12,6 @@ import {
 import type {
   AuthUserSummary,
   BackdropMode,
-  SortMode,
   ThemeAccent,
   UserPreferences,
   VariantDisplayMode,
@@ -178,29 +177,6 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 <option value="character">Por Personaje</option>
                 <option value="line">Por Línea</option>
                 <option value="year">Por Año</option>
-              </select>
-            </div>
-
-            <div className="auth-field">
-              <label htmlFor="prefSort">Orden por defecto</label>
-              <select
-                id="prefSort"
-                className="ctrl"
-                value={draft.defaultSort}
-                onChange={(e) =>
-                  setDraft((p) => ({
-                    ...p,
-                    defaultSort: e.target.value as SortMode,
-                  }))
-                }
-              >
-                <option value="title-asc">A → Z</option>
-                <option value="title-desc">Z → A</option>
-                <option value="year-desc">Año: Más recientes</option>
-                <option value="year-asc">Año: Más antiguos</option>
-                <option value="photos-desc">Más fotos primero</option>
-                <option value="character">Por Personaje</option>
-                <option value="line">Por Línea</option>
               </select>
             </div>
 

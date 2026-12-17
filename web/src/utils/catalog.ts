@@ -5,7 +5,6 @@ import type {
   CustomDollRecord,
   DollItem,
   GoalType,
-  SortMode,
   ThemeAccent,
   UserCollectionState,
   UserPreferences,
@@ -55,12 +54,16 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   favoriteBrand: "all",
   themeAccent: DEFAULT_THEME_ID,
   defaultView: "grid",
-  defaultSort: "year-asc",
+  defaultSort: "year-desc",
   cardSize: 235,
   defaultBackdrop: "white",
   shelves: { collection: "shelf", wishlist: "shelf", lit: true, angle: -36 },
   variantDisplayMode: "grouped",
 };
+
+export function newestFirst(a: DollItem, b: DollItem): number {
+  return (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title, "es");
+}
 
 export function compareReleaseYear(a: DollItem, b: DollItem): number {
   return (a.year || Infinity) - (b.year || Infinity) || a.title.localeCompare(b.title, "es");
@@ -98,6 +101,39 @@ export function norm(str: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
+}
+
+// Inputs are already normalized with norm(). Compile once per search, not per doll.
+export function dollMatcher(query: string) {
+  const terms = query.match(/[\p{L}\p{N}]+/gu) ?? [];
+  return (text: string): boolean => {
+    if (text.includes(query)) return true;
+    if (!terms.length) return false;
+    let words: string[] | undefined;
+    for (const term of terms) {
+      if (text.includes(term)) continue;
+      if (term.length < 4 || /\d/.test(term)) return false;
+      words ??= text.match(/[\p{L}\p{N}]+/gu) ?? [];
+      if (!words.some(word => oneTypo(term, word))) return false;
+    }
+    return true;
+  };
+}
+
+function oneTypo(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1 || /\d/.test(b)) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) {
+    return a.length > b.length
+      ? a.slice(i + 1) === b.slice(i)
+      : a.slice(i) === b.slice(i + 1);
+  }
+  // One substitution or a swapped pair of letters.
+  let j = i + 1;
+  while (j < a.length && a[j] === b[j]) j++;
+  return j === a.length ||
+    (a[i] === b[j] && a[j] === b[i] && a.slice(j + 1) === b.slice(j + 1));
 }
 
 const DEFAULT_COLLECTOR_TERMS = [
@@ -458,15 +494,6 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_PREFERENCES };
   const obj = raw as Record<string, unknown>;
   const validViews: ViewMode[] = ["grid", "character", "line", "year"];
-  const validSorts: SortMode[] = [
-    "title-asc",
-    "title-desc",
-    "year-desc",
-    "year-asc",
-    "photos-desc",
-    "character",
-    "line",
-  ];
   const validBgs: BackdropMode[] = ["white", "dark", "check"];
   const validSizes = [185, 235, 310];
   const shelves = (obj.shelves ?? {}) as Record<string, unknown>;
@@ -482,9 +509,7 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
     defaultView: validViews.includes(obj.defaultView as ViewMode)
       ? (obj.defaultView as ViewMode)
       : "grid",
-    defaultSort: validSorts.includes(obj.defaultSort as SortMode)
-      ? (obj.defaultSort as SortMode)
-      : DEFAULT_PREFERENCES.defaultSort,
+    defaultSort: DEFAULT_PREFERENCES.defaultSort,
     cardSize: validSizes.includes(Number(obj.cardSize))
       ? Number(obj.cardSize)
       : 235,

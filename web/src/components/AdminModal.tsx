@@ -35,7 +35,7 @@ import type {
   VariantDisplayBehavior,
   VariantDisplayMode,
 } from "@/types";
-import { norm } from "@/utils/catalog";
+import { newestFirst, dollMatcher, norm } from "@/utils/catalog";
 import {
   ADMIN_DOLL_PREFIX,
   includeAdminCreatedDolls,
@@ -127,6 +127,7 @@ function findMergeCandidates(params: {
   if (!selectedBase) return [];
   const mergedSet = new Set(mergedChildren.map((m) => m.item.id));
   const q = norm(rawQuery.trim());
+  const matches = dollMatcher(q);
 
   const candidates = baseItems.filter((i) => {
     if (i.id === selectedBase.id || mergedSet.has(i.id)) return false;
@@ -140,9 +141,9 @@ function findMergeCandidates(params: {
       return false;
     }
     if (q) {
-      return norm(
+      return matches(norm(
         `${i.title} ${i.brand || ""} ${i.character} ${i.line} ${i.source || ""} ${i.year || ""}`,
-      ).includes(q);
+      ));
     }
     return (
       i.brand === selectedBase.brand &&
@@ -154,7 +155,7 @@ function findMergeCandidates(params: {
   candidates.sort((a, b) => {
     const aSameLine = a.line === selectedBase.line ? 0 : 1;
     const bSameLine = b.line === selectedBase.line ? 0 : 1;
-    return aSameLine - bSameLine || a.title.localeCompare(b.title, "es");
+    return aSameLine - bSameLine || newestFirst(a, b);
   });
 
   return candidates.slice(0, 60);
@@ -179,7 +180,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   onDeleteOverride,
   onMergeDolls,
 }) => {
-  const baseItems = useMemo(() => includeAdminCreatedDolls(catalogBaseItems, overrides), [catalogBaseItems, overrides]);
+  const baseItems = useMemo(() => includeAdminCreatedDolls(catalogBaseItems, overrides).sort((a, b) =>
+    (overrides[b.id]?.year ?? b.year ?? 0) - (overrides[a.id]?.year ?? a.year ?? 0) ||
+    a.title.localeCompare(b.title, "es")), [catalogBaseItems, overrides]);
   const [createError, setCreateError] = useState("");
   const [newDoll, setNewDoll] = useState({ title: "", brand: "", character: "", line: "", year: "", generation: "", type: "Muñeca", source: "", image: "" });
   const [showUsers, setShowUsers] = useState(false);
@@ -405,9 +408,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   // Picker list for choosing which item to edit
   const filteredPickerItems = useMemo(() => {
     const q = norm(pickerQuery.trim());
+    const matches = dollMatcher(q);
     const matching = q ? baseItems.filter((d) => {
       const ov = overrides[d.id];
-      return norm(`${ov?.title || d.title} ${ov?.brand || d.brand || ""} ${ov?.character || d.character} ${ov?.line || d.line} ${ov?.source || d.source || ""} ${ov?.year || d.year || ""}`).includes(q);
+      return matches(norm(`${ov?.title || d.title} ${ov?.brand || d.brand || ""} ${ov?.character || d.character} ${ov?.line || d.line} ${ov?.source || d.source || ""} ${ov?.year || d.year || ""}`));
     }) : baseItems;
     const selected = matching.find((item) => item.id === selectedId);
     return selected ? [selected, ...matching.filter((item) => item.id !== selectedId).slice(0, 79)] : matching.slice(0, 80);
@@ -670,13 +674,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [sourceId, setSourceId] = useState("");
   const sources = useMemo(() => {
     const query = norm(photoQuery.trim());
+    const matches = dollMatcher(query);
     if (!query || tab !== "images") return [];
     return baseItems.filter((item) => {
       const ov = overrides[item.id];
-      return item.id !== selectedId && norm([
+      return item.id !== selectedId && matches(norm([
         ov?.title || item.title, ov?.character || item.character,
         ov?.line || item.line, ov?.year || item.year, item.id,
-      ].join(" ")).includes(query);
+      ].join(" ")));
     }).slice(0, 80);
   }, [baseItems, overrides, selectedId, photoQuery, tab]);
   const source = sources.find((item) => item.id === sourceId);

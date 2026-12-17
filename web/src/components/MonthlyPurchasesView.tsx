@@ -17,7 +17,7 @@ import type {
   MonthlyPurchaseRecord,
   OwnShopState,
 } from "@/types";
-import { norm } from "@/utils/catalog";
+import { dollMatcher, norm } from "@/utils/catalog";
 import {
   computeYearlyPurchaseSummary,
   formatCurrency,
@@ -120,6 +120,7 @@ export const MonthlyPurchasesView: React.FC<MonthlyPurchasesViewProps> = ({
 
   const filteredItems = useMemo(() => {
     const q = norm(query.trim());
+    const matches = dollMatcher(q);
     return periodItems.filter((p) => {
       if (storeFilter !== "all" && (p.store || "") !== storeFilter) return false;
       if (brandFilter !== "all" && (p.brand || "") !== brandFilter) return false;
@@ -127,7 +128,7 @@ export const MonthlyPurchasesView: React.FC<MonthlyPurchasesViewProps> = ({
         const hay = norm(
           `${p.title} ${p.brand || ""} ${p.character || ""} ${p.line || ""} ${p.store || ""} ${p.note || ""}`,
         );
-        if (!hay.includes(q)) return false;
+        if (!matches(hay)) return false;
       }
       return true;
     });

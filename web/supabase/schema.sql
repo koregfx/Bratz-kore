@@ -11,7 +11,7 @@ create table if not exists public.profiles (
   favorite_brand text not null default 'all',
   theme_accent text not null default 'bratz',
   default_view text not null default 'grid',
-  default_sort text not null default 'year-asc',
+  default_sort text not null default 'year-desc',
   card_size integer not null default 235,
   default_backdrop text not null default 'white',
   monthly_budget numeric(10, 2)

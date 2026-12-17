@@ -23,7 +23,7 @@ import type {
   OwnShopState,
   ShopPurchaseItem,
 } from "@/types";
-import { isCollectorItem, norm } from "@/utils/catalog";
+import { isCollectorItem, newestFirst, dollMatcher, norm } from "@/utils/catalog";
 import {
   buildWeightedStoredPool,
   computeStorageWaitInfo,
@@ -137,25 +137,17 @@ export const StorageRotationView: React.FC<StorageRotationViewProps> = ({
 
   const filteredDisplayed = useMemo(() => {
     const q = norm(returnQuery.trim());
+    const matches = dollMatcher(q);
     const list = displayedItems.filter((item) => {
       if (!q) return true;
       const hay = norm(
         `${item.title} ${item.brand || ""} ${item.character} ${item.line} ${item.year || ""}`,
       );
-      return hay.includes(q);
+      return matches(hay);
     });
-    list.sort((a, b) => {
-      const aBought = dollRotation[a.id]?.lastPurchasedAt
-        ? Date.parse(dollRotation[a.id].lastPurchasedAt!)
-        : 0;
-      const bBought = dollRotation[b.id]?.lastPurchasedAt
-        ? Date.parse(dollRotation[b.id].lastPurchasedAt!)
-        : 0;
-      if (bBought !== aBought) return bBought - aBought;
-      return a.title.localeCompare(b.title, "es");
-    });
+    list.sort(newestFirst);
     return list;
-  }, [displayedItems, returnQuery, dollRotation]);
+  }, [displayedItems, returnQuery]);
 
   const displayedIdSet = useMemo(
     () => new Set(displayedItems.map((i) => i.id)),
@@ -169,6 +161,7 @@ export const StorageRotationView: React.FC<StorageRotationViewProps> = ({
 
   const filteredStock = useMemo(() => {
     const q = norm(stockQuery.trim());
+    const matches = dollMatcher(q);
     const list = ownedItems.filter((item) => {
       if (stockBrand !== "all" && item.brand !== stockBrand) return false;
       const st = getDollDisplayStatus(item.id, displayStatus);
@@ -177,11 +170,11 @@ export const StorageRotationView: React.FC<StorageRotationViewProps> = ({
         const hay = norm(
           `${item.title} ${item.brand || ""} ${item.character} ${item.line} ${item.year || ""}`,
         );
-        if (!hay.includes(q)) return false;
+        if (!matches(hay)) return false;
       }
       return true;
     });
-    list.sort((a, b) => a.title.localeCompare(b.title, "es"));
+    list.sort(newestFirst);
     return list;
   }, [ownedItems, stockBrand, stockFilter, stockQuery, displayStatus]);
 

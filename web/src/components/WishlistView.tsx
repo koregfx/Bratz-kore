@@ -22,7 +22,7 @@ import type {
   WishlistItemMeta,
   WishlistPriority,
 } from "@/types";
-import { compareReleaseYear, norm } from "@/utils/catalog";
+import { newestFirst, compareReleaseYear, dollMatcher, norm } from "@/utils/catalog";
 import {
   formatCurrency,
   getWishlistPriorityMeta,
@@ -83,7 +83,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
   );
   const [brand, setBrand] = useState("all");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<WishlistSort>("year-asc");
+  const [sort, setSort] = useState<WishlistSort>("year-desc");
   const [editingDollId, setEditingDollId] = useState<string | null>(null);
 
   const wishItems = useMemo(
@@ -132,6 +132,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
 
   const filteredItems = useMemo(() => {
     const q = norm(query.trim());
+    const matches = dollMatcher(q);
     const list = wishItems.filter((item) => {
       if (brand !== "all" && item.brand !== brand) return false;
       const prio = wishlistMeta[item.id]?.priority || "medium";
@@ -140,7 +141,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
         const hay = norm(
           `${item.title} ${item.brand || ""} ${item.character} ${item.line} ${item.year || ""} ${notes[item.id] || ""}`,
         );
-        if (!hay.includes(q)) return false;
+        if (!matches(hay)) return false;
       }
       return true;
     });
@@ -179,7 +180,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
         case "year-asc":
           return compareReleaseYear(a, b);
         case "year-desc":
-          return (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title, "es");
+          return newestFirst(a, b);
         default:
           return (
             rankA - rankB ||

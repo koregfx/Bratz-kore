@@ -158,12 +158,24 @@ test("sanitizePreferences preserves all new light & dark themes and legacy alias
   );
 });
 
-test("release order defaults to oldest first and preserves saved sorting", () => {
-  assert.equal(catalogMod.sanitizePreferences({}).defaultSort, "year-asc");
-  assert.equal(catalogMod.sanitizePreferences({ defaultSort: "title-asc" }).defaultSort, "title-asc");
+test("newest releases first even with legacy saved sorting", () => {
+  assert.equal(catalogMod.sanitizePreferences({}).defaultSort, "year-desc");
+  assert.equal(catalogMod.sanitizePreferences({ defaultSort: "title-asc" }).defaultSort, "year-desc");
   const dolls = [
     { title: "B" }, { title: "Y", year: 2012 }, { title: "Z", year: 2001 },
     { title: "A", year: null }, { title: "C", year: 2012 },
   ];
+  assert.equal(catalogMod.sanitizePreferences({ defaultSort: "year-asc" }).defaultSort, "year-desc");
+  assert.deepEqual(dolls.sort(catalogMod.newestFirst).map((d) => d.title), ["C", "Y", "Z", "A", "B"]);
   assert.deepEqual(dolls.sort(catalogMod.compareReleaseYear).map((d) => d.title), ["Z", "C", "Y", "A", "B"]);
+});
+
+test("doll search matches unordered fragments and typos without changing years", () => {
+  const title = catalogMod.norm("Sweet Dreamz Pajama Party (First Edition) Kumi V1 2005");
+  for (const query of ["kumi dream", "Dreamz Kúmi", "kumi   paj", "kimu dreamz", "kumi dreams", "kummi dream"]) {
+    assert.ok(catalogMod.dollMatcher(catalogMod.norm(query))(title), query);
+  }
+  for (const query of ["kumi 2006", "jade dream", "kumi winter", "kumi v2"]) {
+    assert.equal(catalogMod.dollMatcher(query)(title), false, query);
+  }
 });
