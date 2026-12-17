@@ -383,3 +383,93 @@ export function getPurchaseConditionLabel(condition?: PurchaseCondition): string
       return "Completa";
   }
 }
+
+export function parsePurchasePriceInput(raw: string): number | null {
+  let cleaned = (raw || "").trim().replace(/[\s€$£]/g, "");
+  if (!cleaned) return null;
+
+  const lastComma = cleaned.lastIndexOf(",");
+  const lastDot = cleaned.lastIndexOf(".");
+
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) {
+      cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+    } else {
+      cleaned = cleaned.replace(/,/g, "");
+    }
+  } else if (lastComma !== -1) {
+    const commaCount = (cleaned.match(/,/g) || []).length;
+    if (commaCount === 1) {
+      cleaned = cleaned.replace(",", ".");
+    } else {
+      cleaned = `${cleaned.slice(0, lastComma).replace(/,/g, "")}.${cleaned.slice(lastComma + 1)}`;
+    }
+  } else if (lastDot !== -1) {
+    const dotCount = (cleaned.match(/\./g) || []).length;
+    if (dotCount > 1) {
+      cleaned = `${cleaned.slice(0, lastDot).replace(/\./g, "")}.${cleaned.slice(lastDot + 1)}`;
+    }
+  }
+
+  const parsed = Number(cleaned);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Math.min(1_000_000, roundMoney(parsed));
+}
+
+export function getRelativeDateKey(
+  daysOffset = 0,
+  baseDate = new Date(),
+): string {
+  const target = new Date(
+    baseDate.getFullYear(),
+    baseDate.getMonth(),
+    baseDate.getDate() + daysOffset,
+  );
+  return getLocalDateKey(target);
+}
+
+export function getMergedStoreOptions(
+  purchases: MonthlyPurchaseRecord[],
+  presets: string[] = STORE_PRESETS,
+  maxCustom = 4,
+): string[] {
+  const out = [...presets];
+  const seen = new Set(presets.map((p) => p.trim().toLowerCase()));
+  const customCounts = new Map<
+    string,
+    { label: string; count: number; lastDate: string }
+  >();
+
+  for (const p of purchases) {
+    const storeName = (p.store || "").trim();
+    if (!storeName) continue;
+    const key = storeName.toLowerCase();
+    if (seen.has(key)) continue;
+    const existing = customCounts.get(key);
+    if (existing) {
+      existing.count += 1;
+      if (p.purchaseDate > existing.lastDate) {
+        existing.lastDate = p.purchaseDate;
+        existing.label = storeName;
+      }
+    } else {
+      customCounts.set(key, {
+        label: storeName,
+        count: 1,
+        lastDate: p.purchaseDate || "",
+      });
+    }
+  }
+
+  const sortedCustom = [...customCounts.values()]
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        b.lastDate.localeCompare(a.lastDate) ||
+        a.label.localeCompare(b.label, "es"),
+    )
+    .slice(0, Math.max(0, maxCustom))
+    .map((entry) => entry.label);
+
+  return [...out, ...sortedCustom];
+}

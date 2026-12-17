@@ -134,3 +134,45 @@ test("parseUserState maintains backward compatibility without wishlistMeta/purch
   assert.deepEqual(parsed.purchases, []);
   assert.equal(parsed.monthlyBudget, null);
 });
+
+test("parsePurchasePriceInput parses dot, comma, grouped thousands, and rejects invalid/negative values", () => {
+  assert.equal(purchasesMod.parsePurchasePriceInput("35"), 35);
+  assert.equal(purchasesMod.parsePurchasePriceInput("35,50"), 35.5);
+  assert.equal(purchasesMod.parsePurchasePriceInput("35.50"), 35.5);
+  assert.equal(purchasesMod.parsePurchasePriceInput(" 42,99 € "), 42.99);
+  assert.equal(purchasesMod.parsePurchasePriceInput("1.250,50"), 1250.5);
+  assert.equal(purchasesMod.parsePurchasePriceInput("1,250.50"), 1250.5);
+  assert.equal(purchasesMod.parsePurchasePriceInput("0"), 0);
+  assert.equal(purchasesMod.parsePurchasePriceInput(""), null);
+  assert.equal(purchasesMod.parsePurchasePriceInput("   "), null);
+  assert.equal(purchasesMod.parsePurchasePriceInput("-5"), null);
+  assert.equal(purchasesMod.parsePurchasePriceInput("abc"), null);
+  assert.equal(purchasesMod.parsePurchasePriceInput("2500000"), 1_000_000);
+});
+
+test("getRelativeDateKey handles today, yesterday, and month/year rollover", () => {
+  const janFirst = new Date(2026, 0, 1, 14, 30, 0);
+  assert.equal(purchasesMod.getRelativeDateKey(0, janFirst), "2026-01-01");
+  assert.equal(purchasesMod.getRelativeDateKey(-1, janFirst), "2025-12-31");
+  const marFirst = new Date(2026, 2, 1, 9, 0, 0);
+  assert.equal(purchasesMod.getRelativeDateKey(-1, marFirst), "2026-02-28");
+});
+
+test("getMergedStoreOptions preserves presets, deduplicates case-insensitively, and appends frequent custom stores", () => {
+  const list = purchasesMod.sanitizePurchasesList([
+    { id: "1", title: "A", price: 20, purchaseDate: "2026-10-01", store: "vinted" },
+    { id: "2", title: "B", price: 25, purchaseDate: "2026-10-02", store: "Mercadillo" },
+    { id: "3", title: "C", price: 30, purchaseDate: "2026-10-03", store: "Mercadillo" },
+    { id: "4", title: "D", price: 35, purchaseDate: "2026-10-04", store: "AliExpress" },
+    { id: "5", title: "E", price: 40, purchaseDate: "2026-10-05", store: "Todocoleccion" },
+    { id: "6", title: "F", price: 45, purchaseDate: "2026-10-06", store: "Vinted" },
+    { id: "7", title: "G", price: 50, purchaseDate: "2026-10-07", store: "Fnac" },
+    { id: "8", title: "H", price: 55, purchaseDate: "2026-10-08", store: "El Corte Inglés" },
+  ]);
+
+  const merged = purchasesMod.getMergedStoreOptions(list, purchasesMod.STORE_PRESETS, 3);
+  assert.deepEqual(merged.slice(0, purchasesMod.STORE_PRESETS.length), purchasesMod.STORE_PRESETS);
+  assert.equal(merged.length, purchasesMod.STORE_PRESETS.length + 3);
+  assert.equal(merged[purchasesMod.STORE_PRESETS.length], "Mercadillo");
+  assert.ok(!merged.includes("vinted"));
+});
