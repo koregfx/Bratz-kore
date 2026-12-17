@@ -13,27 +13,6 @@ function packagingFor(item: DollItem) {
   return "classic";
 }
 
-function PackageBadge({ design }: { design: ReturnType<typeof packagingFor> }) {
-  if (design === "classic") return null;
-  return design === "bratz" ? (
-    <svg className="package-badge" viewBox="0 0 52 38" fill="#ec176b">
-      <path d="M2 16Q12 13 18 7Q22 4 26 10Q31 4 36 8L50 16Q38 35 26 34Q12 34 2 16Z" stroke="white" strokeWidth="2"/>
-      <path d="M5 16Q17 15 26 18Q38 15 47 16Q25 30 5 16Z" fill="#730e51"/>
-      <path d="M14 18Q26 20 38 18Q26 25 14 18Z" fill="white"/>
-      <path d="M15 26Q20 30 26 29" fill="none" stroke="#ffb5df" strokeWidth="3" strokeLinecap="round"/>
-    </svg>
-  ) : (
-    <svg className="package-badge" viewBox="0 0 48 48">
-      <path d="M15 37C-3 32 2 6 24 6S51 32 33 37L32 44H16Z" fill="white" stroke="#110e1c" strokeWidth="3"/>
-      <g fill="#110e1c">
-        <ellipse cx="15" cy="24" rx="6" ry="7"/><ellipse cx="33" cy="24" rx="6" ry="7"/>
-        <path d="M24 29L21 34H27ZM20 39H22V44H20ZM26 39H28V44H26Z"/>
-      </g>
-      <path d="M32 9L25 2L22 14L32 11L41 17L45 4Z" fill="#ff2386" stroke="#190e23" strokeWidth="2"/>
-    </svg>
-  );
-}
-
 export type ShelfMode = "shelf" | "3d";
 
 export function ShelfButtons({ mode, onChange }: {
@@ -79,8 +58,8 @@ export function DollShelf({ shelves: { angle, lit }, items, mode, onOpen, owned,
                 <span className="shelf-box" data-design={design} data-color={hue % 4} aria-hidden="true">
                   {spatial && (
                     <>
-                      <span className="box-spine left">✦ <b>{name}</b> ✦</span>
-                      <span className="box-spine right">✦ <b>{name}</b> ✦</span>
+                      <span className="box-spine left"><b>{name}</b></span>
+                      <span className="box-spine right"><b>{name}</b></span>
                       <span className="box-lid" />
                     </>
                   )}
@@ -89,7 +68,6 @@ export function DollShelf({ shelves: { angle, lit }, items, mode, onOpen, owned,
                     <span className="box-window">
                       <img src={item.cover} alt="" loading="lazy" referrerPolicy="no-referrer" />
                     </span>
-                    <PackageBadge design={design} />
                     <span className="box-name">{name}</span>
                     <span className="box-line">{line || item.title}</span>
                   </span>

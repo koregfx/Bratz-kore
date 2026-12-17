@@ -12971,7 +12971,6 @@ select.ctrl,
 .shelf-slot:focus-visible { outline: 2px solid #ffe6bc; outline-offset: -6px; }
 
 .shelf-box {
-  --foil: linear-gradient(110deg, #ba8356, #fff4cb 27%, #d29d6e 50%, #fff3da 76%, #a96643);
   --velvet: #732047;
   --satin: #c45083;
   --paper: #ffdeec;
@@ -12981,7 +12980,7 @@ select.ctrl,
   width: min(81%, calc(var(--height) * .615));
   transform-style: preserve-3d;
   transform: rotateY(0deg);
-  color: #fff3d4;
+  color: white;
 }
 
 .shelf-box[data-color="1"] { --velvet: #342960; --satin: #8261b2; --paper: #e7ddff; }
@@ -12990,21 +12989,19 @@ select.ctrl,
 
 .box-front, .box-spine, .box-lid {
   position: absolute;
-  border: 2px solid transparent;
-  background:
-    linear-gradient(125deg, var(--satin), var(--velvet) 52%, var(--satin)) padding-box,
-    var(--foil) border-box;
+  background: var(--velvet);
+  border: 1px solid #0002;
   backface-visibility: hidden;
 }
 
 .box-front {
   inset: 0;
   display: grid;
-  grid-template-rows: 10% 1fr auto 7%;
+  grid-template-rows: 8% minmax(0, 1fr) 10% 6%;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  padding: 0 5% 3%;
-  box-shadow: inset 0 0 0 3px var(--velvet), inset 0 0 0 4px #ffe4af99, 2px 6px 12px #10071966;
+  padding: 0 3% 2%;
+  box-shadow: 1px 5px 10px #10071940;
   container-type: inline-size;
 }
 
@@ -13021,41 +13018,25 @@ select.ctrl,
   letter-spacing: .12em;
 }
 
-.box-brand::before, .box-brand::after { content: " ✦ "; color: #ffe29d; }
-.box-name {
-  padding-top: 5px;
-  font: italic 700 clamp(15px, 14cqw, 26px)/1.1 Georgia, serif;
-  letter-spacing: -.045em;
-}
+.box-line { opacity: .8; letter-spacing: .04em; }
+.box-name { font: 700 clamp(12px, 11cqw, 21px)/1.1 var(--font-sans); }
 
 .box-window {
   align-self: stretch;
   min-height: 0;
   position: relative;
   overflow: hidden;
-  border-radius: 50% 50% 12px 12px / 22% 22% 10px 10px;
-  border: 2px solid transparent;
-  background: radial-gradient(ellipse, white 28%, var(--paper) 93%) padding-box, var(--foil) border-box;
-  box-shadow: 0 0 0 2px var(--velvet), 0 0 0 3px #ffe6ae80;
+  border-radius: 5px;
+  background: linear-gradient(white 65%, var(--paper));
 }
 
 .box-window img {
-  position: absolute;
-  inset: 0;
   width: 100%;
   height: 100%;
+  display: block;
   object-fit: contain;
-  padding: 5% 2% 2%;
-  mix-blend-mode: multiply;
-}
-
-.box-window::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(113deg, #fff6, transparent 22%, #fff4 23% 26%, transparent 27% 68%, #fff3 69% 77%, transparent 78%);
-  box-shadow: inset 0 0 12px #37152e55, inset 3px 2px 2px #fff9;
+  transform: scale(1.28);
+  transform-origin: 50% 16%;
 }
 
 [data-mode="3d"] .shelf-box {
@@ -13079,15 +13060,6 @@ select.ctrl,
   perspective-origin: center;
 }
 
-[data-mode="3d"] .box-window::after {
-  background-size: 175% 100%;
-  background-position: 0% center;
-}
-
-[data-mode="3d"] .shelf-slot:is(:hover, :focus-visible, :active) .box-window::after {
-  background-position: 100% center;
-}
-
 .box-spine {
   /* Vertical lettering changes the block axis. Anchor both spines to the full box height. */
   top: 0;
@@ -13097,7 +13069,7 @@ select.ctrl,
   display: flex;
   align-items: center;
   justify-content: space-evenly;
-  box-shadow: inset 0 0 0 4px var(--velvet), inset 0 0 0 5px #ffdb99aa, inset 0 0 40px #18081c88;
+  background: linear-gradient(90deg, var(--velvet), var(--satin));
   font: italic bold 1.15rem Georgia, serif;
 }
 
@@ -13147,9 +13119,6 @@ select.ctrl,
   [data-mode="shelf"] .shelf-slot:is(:hover, :focus-visible) .shelf-box { translate: 0 -7px; }
   [data-mode="3d"] .shelf-box {
     transition: transform .58s cubic-bezier(.22, 1.18, .32, 1);
-  }
-  [data-mode="3d"] .box-window::after {
-    transition: background-position .65s ease-in-out;
   }
   .shelf-slot::before { transition: opacity .25s; }
 }
@@ -13369,125 +13338,6 @@ select.ctrl,
   .page-actions button { flex: 1 0 auto; justify-content: center; }
 }
 
-/* Collection packaging. Keep the 3D faces aligned along the outer seams. */
-.shelf-box[data-design="bratz"] {
-  --velvet: #40116b;
-  --satin: #ed49b8;
-  --paper: #ffdef5;
-  --foil: linear-gradient(125deg,#9259da,#efffff 21%,#ffbaf2 38%,#8fe9ff 53%,#fff5b4 74%,#b772ef);
-  --print:
-    radial-gradient(circle at 25% 35%,#fff9 0 .7px,transparent 1px) 0 0/9px 13px,
-    radial-gradient(circle at 76% 18%,#ffb8ed 0 1px,transparent 1.4px) 0 0/23px 17px,
-    linear-gradient(145deg,#512099,#bc4ac7 28%,#4c186f 55%,#e12891 84%,#692696);
-}
-.shelf-box[data-design="monsterhigh"] {
-  --velvet: #100e19;
-  --satin: #ed116d;
-  --paper: #d7f6f7;
-  --foil: linear-gradient(110deg,#16c8d6,#f6ffff 34%,#6aa8bc 55%,#f0fcff 80%,#18afc9);
-  --print:
-    repeating-linear-gradient(58deg,transparent 0 14px,#64ecf477 14px 15px,transparent 15px 28px),
-    repeating-linear-gradient(-58deg,transparent 0 14px,#64ecf477 14px 15px,transparent 15px 28px),
-    conic-gradient(from 30deg,#ac1051 120deg,#171222 0 180deg,#ac1051 0 300deg,#171222 0) 0 0/32px 55px;
-}
-.shelf-box:not([data-design="classic"]) { color: white; }
-.shelf-box:not([data-design="classic"]) :is(.box-spine,.box-front,.box-lid) {
-  background: var(--print);
-  border-color: var(--velvet);
-  box-shadow: inset 0 0 0 1px #fff8, inset 0 0 12px #16042270;
-}
-.shelf-box:not([data-design="classic"]) .box-front {
-  grid-template-rows: 15% minmax(0,1fr) 12% 7%;
-  padding: 0 5% 2%;
-}
-.package-badge {
-  position: absolute;
-  right: 2%;
-  bottom: 17%;
-  width: 23%;
-  transform: rotate(12deg);
-  filter: drop-shadow(0 2px 2px #0f042799);
-}
-.shelf-box:not([data-design="classic"]) .box-brand {
-  justify-self: center;
-  position: relative;
-  overflow: visible;
-  z-index: 1;
-}
-.shelf-box:not([data-design="classic"]) .box-line {
-  color: white;
-  font-size: clamp(7px, 6cqw, 10px);
-  letter-spacing: .06em;
-  text-shadow: 0 1px 3px #000, 0 0 4px #000;
-}
-[data-design="bratz"] .box-brand {
-  font: italic 1000 23cqw/.94 Georgia, serif;
-  letter-spacing: -.08em;
-  transform: rotate(-6deg);
-  color: #ffeafb;
-  -webkit-text-stroke: .8cqw #4c125e;
-  paint-order: stroke fill;
-  text-shadow: 0 2px #f4409d, 0 3px #fff, 0 5px #53105e;
-}
-[data-design="bratz"] .box-brand::before {
-  content: "";
-  position: absolute;
-  width: 34%;
-  height: 23%;
-  right: -4%;
-  top: -12%;
-  border: 2px solid #ffeb82;
-  border-radius: 50%;
-  transform: rotate(18deg);
-  box-shadow: 0 0 4px #ffecab;
-}
-[data-design="bratz"] .box-brand::after {
-  content: "✦";
-  position: absolute;
-  left: -20%;
-  top: 10%;
-  font-size: 13cqw;
-}
-[data-design="bratz"] .box-window {
-  border-radius: 44% 44% 28% 28% / 15% 15% 9% 9%;
-  border-width: 3px;
-  box-shadow: 0 0 0 2px #682881, 0 0 0 4px #ffc3ec;
-}
-[data-design="bratz"] .box-name {
-  transform: rotate(-3deg);
-  text-shadow: 0 2px #67135f, 0 0 5px #620958;
-}
-[data-design="monsterhigh"] .box-brand {
-  font: 900 11.6cqw/1.1 Impact, "Arial Narrow", sans-serif;
-  letter-spacing: -.045em;
-  transform: scaleY(1.3);
-  text-shadow: 1px 1px #050410, -1px -1px #050410, 0 2px #1fbfcb;
-}
-[data-design="monsterhigh"] .box-brand::before,
-[data-design="monsterhigh"] .box-brand::after { content: none; }
-[data-design="monsterhigh"] .box-window {
-  clip-path: polygon(20% 0,80% 0,100% 20%,87% 100%,13% 100%,0 20%);
-  background: var(--foil);
-  border-radius: 0;
-  border: none;
-}
-[data-design="monsterhigh"] .box-window img {
-  background: linear-gradient(#defcfe,white 36%,white 76%,#e1faff);
-  mix-blend-mode: normal;
-  clip-path: polygon(21% 1.5%,79% 1.5%,98% 20%,85% 98.5%,15% 98.5%,2% 20%);
-  padding: 7% 11%;
-}
-[data-design="monsterhigh"] .box-name {
-  background: #100e19;
-  border-block: 1px dashed #ff489e;
-  padding: 3px 4%;
-  font: 900 clamp(12px,11cqw,21px)/1.1 var(--font-sans);
-  letter-spacing: -.025em;
-  text-transform: uppercase;
-  transform: rotate(-2deg);
-}
-[data-design="monsterhigh"] .box-spine b {
-  background: #100e19;
-  padding: 8px 3px;
-  border-inline: 1px solid #46eff1;
-}
+/* Collection colors */
+.shelf-box[data-design="bratz"] { --velvet: #652766; --satin: #a64c8c; --paper: #fff3fa; }
+.shelf-box[data-design="monsterhigh"] { --velvet: #252238; --satin: #396375; --paper: #eafafb; }
