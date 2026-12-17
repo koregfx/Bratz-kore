@@ -293,7 +293,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                         style={{ flex: 1, justifyContent: "center" }}
                         onClick={() => onMarkAcquiredWithPurchase(item)}
                       >
-                        <ShoppingBag size={13} /> ¡La conseguí!
+                        <ShoppingBag size={13} /> {owned[item.id] ? "Registrar compra" : "¡La conseguí!"}
                       </button>
                       {meta?.link && (
                         <a
@@ -490,6 +490,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                       {item.character}
                     </span>
                     <strong>{item.title}</strong>
+                    <small>{owned[item.id] && "En propiedad · "}{meta?.addedAt ? `En wishlist desde el ${new Date(meta.addedAt).toLocaleDateString("es-ES")}` : "En wishlist"}</small>
                   </div>
                 </div>
                 <div className="wl-mosaic-foot">
@@ -499,12 +500,12 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                     style={{ flex: 1, justifyContent: "center" }}
                     onClick={() => onMarkAcquiredWithPurchase(item)}
                   >
-                    <ShoppingBag size={13} /> ¡La conseguí!
+                    <ShoppingBag size={13} /> {owned[item.id] ? "Registrar compra" : "¡La conseguí!"}
                   </button>
                   <button
                     type="button"
                     className="mini-btn"
-                    title="Marcar mía sin registrar gasto"
+                    title={owned[item.id] ? "Quitar de mi colección" : "Marcar mía sin registrar gasto"}
                     onClick={() => onMarkOwnedOnly(item.id)}
                   >
                     <Check size={13} />
@@ -579,6 +580,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                 </div>
 
                 <div className="wl-poster-body">
+                    <small>{owned[item.id] && "En propiedad · "}{meta?.addedAt ? `En wishlist desde el ${new Date(meta.addedAt).toLocaleDateString("es-ES")}` : "En wishlist"}</small>
                   <div className="card-meta-row">
                     <span className="char-tag">{item.character}</span>
                     <span className="line-tag" title={item.line}>
@@ -682,7 +684,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                         style={{ justifyContent: "center" }}
                         onClick={() => onMarkOwnedOnly(item.id)}
                       >
-                        <Check size={12} /> Marcar mía sin registrar gasto
+                        <Check size={12} /> {owned[item.id] ? "Quitar de mi colección" : "Marcar mía sin registrar gasto"}
                       </button>
                     </div>
                   )}
@@ -694,7 +696,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                       style={{ flex: 1, justifyContent: "center" }}
                       onClick={() => onMarkAcquiredWithPurchase(item)}
                     >
-                      <ShoppingBag size={13} /> ¡La conseguí!
+                      <ShoppingBag size={13} /> {owned[item.id] ? "Registrar compra" : "¡La conseguí!"}
                     </button>
                     <button
                       type="button"

@@ -1188,7 +1188,7 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
                 ya funcionan sin configuración, igual que los accesos directos y el pegado{" "}
                 <code>Ctrl+V</code> o extracción por URL. Si además quieres ver imágenes de{" "}
                 Google Imágenes / Instagram / Pinterest / TikTok directamente dentro de esta rejilla,
-                añade en <code>web/.env.local</code> cualquiera de estas claves gratuitas/opcionales:
+                añade en la configuración del proyecto cualquiera de estas claves gratuitas/opcionales:
               </p>
               <ul>
                 <li>
@@ -1402,7 +1402,7 @@ export const ImageFinderModal: React.FC<ImageFinderModalProps> = ({
           {pastedItems.length > 0 && (
             <div className="img-finder-pasted-section">
               <span className="goal-section-label">
-                <ClipboardPaste size={13} /> Imágenes pegadas / locales ({pastedItems.length})
+                <ClipboardPaste size={13} /> Imágenes pegadas o seleccionadas ({pastedItems.length})
               </span>
               <div className="img-finder-grid">
                 {pastedItems.map((p) => {

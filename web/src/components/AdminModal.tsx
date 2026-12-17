@@ -42,6 +42,7 @@ import {
   inferImageProvider,
   inferVariantLabel,
   toSmartThumbUrl,
+  buildStandaloneItemFromBase,
 } from "@/utils/overrides";
 import { ImageFinderModal } from "@/components/ImageFinderModal";
 
@@ -664,6 +665,40 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         ]
       : [];
 
+  const [photoQuery, setPhotoQuery] = useState("");
+  const [sourceId, setSourceId] = useState("");
+  const sources = useMemo(() => {
+    const query = norm(photoQuery.trim());
+    if (!query || tab !== "images") return [];
+    return baseItems.filter((item) => {
+      const ov = overrides[item.id];
+      return item.id !== selectedId && norm([
+        ov?.title || item.title, ov?.character || item.character,
+        ov?.line || item.line, ov?.year || item.year, item.id,
+      ].join(" ")).includes(query);
+    }).slice(0, 80);
+  }, [baseItems, overrides, selectedId, photoQuery, tab]);
+  const source = sources.find((item) => item.id === sourceId);
+  const existing = new Set(allEditableImages.map((img) => img.src));
+  const availablePhotos = source
+    ? buildStandaloneItemFromBase(source, overrides[source.id]).images.filter((img) => {
+        if (img.isUserPhoto || !/^https?:\/\//i.test(img.src) || existing.has(img.src)) return false;
+        existing.add(img.src);
+        return true;
+      })
+    : [];
+
+  function copyPhotos(photos: typeof availablePhotos) {
+    if (!draft || busy) return;
+    setDraft({
+      ...draft,
+      extraImages: [
+        ...draft.extraImages,
+        ...photos.map(({ src, thumb, name, provider }) => ({ src, thumb, name, provider })),
+      ],
+    });
+  }
+
   const renderVariantDisplaySwitch = () => (
     <div className="admin-variant-mode-bar">
       <span className="kbd-hint">
@@ -743,10 +778,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 )}
               </div>
               <p>
-                Crea muñecas, edita sus datos, junta fichas y gestiona versiones
-                {isLocalOnly
-                  ? " (guardado local en este navegador)"
-                  : " (Supabase en la nube)"}
+                Crea muñecas, edita sus datos, junta fichas y gestiona versiones.
               </p>
             </div>
           </div>
@@ -2185,6 +2217,41 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             {/* TAB 4: IMAGES & PROVIDERS */}
             {tab === "images" && selectedBase && draft && (
               <div className="admin-pane-scroll">
+                <div className="admin-section-box">
+                  <label className="goal-section-label" htmlFor="copy-query">Copiar fotos de otra muñeca</label>
+                  <input id="copy-query" className="field" placeholder="Busca por nombre, línea o ID"
+                    value={photoQuery} onChange={(e) => {
+                      setPhotoQuery(e.target.value);
+                      setSourceId("");
+                    }} />
+                  {photoQuery.trim() && (sources.length ? (
+                    <select className="field" aria-label="Muñeca de origen" value={source?.id || ""}
+                      onChange={(e) => setSourceId(e.target.value)}>
+                      <option value="">Elige la muñeca de origen</option>
+                      {sources.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {overrides[item.id]?.title || item.title} · {item.line} · {item.year} · {item.id}
+                        </option>
+                      ))}
+                    </select>
+                  ) : <p className="kbd-hint">Sin coincidencias</p>)}
+                  {source && (availablePhotos.length ? (
+                    <>
+                      <p className="kbd-hint">Pulsa una foto para copiarla. Guarda los cambios para conservar las copias.</p>
+                      <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
+                        {availablePhotos.map((img) => (
+                          <button key={img.src} type="button" className="mini-btn" disabled={busy}
+                            onClick={() => copyPhotos([img])} title="Copiar foto">
+                            <img src={img.thumb || img.src} alt={`Copiar ${img.name}`} width={72} height={86}
+                              style={{ objectFit: "contain" }} loading="lazy" referrerPolicy="no-referrer" />
+                          </button>
+                        ))}
+                      </div>
+                      <button type="button" className="btn btn-sm" disabled={busy}
+                        onClick={() => copyPhotos(availablePhotos)}>Copiar todas ({availablePhotos.length})</button>
+                    </>
+                  ) : <p className="kbd-hint">No quedan fotos nuevas para copiar.</p>)}
+                </div>
                 <div className="admin-section-box">
                   <div
                     style={{

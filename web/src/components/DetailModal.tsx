@@ -1237,6 +1237,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               <div className="detail-shop-head">
                 <span>
                   <Heart size={14} /> En tu Wishlist visual
+                  {wishlistMeta?.addedAt && ` desde el ${new Date(wishlistMeta.addedAt).toLocaleDateString("es-ES")}`}
                 </span>
                 <div className="wl-inline-prio">
                   {(

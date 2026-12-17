@@ -166,7 +166,7 @@ function deriveProviders(
   return [...providerSet];
 }
 
-function buildStandaloneItemFromBase(
+export function buildStandaloneItemFromBase(
   base: DollItem,
   ov: CatalogOverrideRecord | undefined,
   extraMeta?: {

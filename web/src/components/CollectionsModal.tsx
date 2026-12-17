@@ -1180,8 +1180,7 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
                   Publicar una colección permanente en Vercel (coste 0 BBDD)
                 </span>
                 <p className="kbd-hint" style={{ margin: 0 }}>
-                  Las colecciones subidas desde aquí se guardan al instante en
-                  tu navegador. Si quieres que aparezcan por defecto para todos
+                  Las colecciones subidas desde aquí se guardan al instante. Si quieres que aparezcan por defecto para todos
                   los visitantes del despliegue, exporta el JSON desde{" "}
                   <strong>Colecciones</strong>, guárdalo en{" "}
                   <code>web/public/collections/mi-coleccion.json</code> y añade

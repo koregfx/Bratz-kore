@@ -2,14 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ArrowUp,
   CalendarDays,
   Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Cloud,
-  CloudOff,
   Compass,
   Filter,
   Heart,
@@ -191,7 +190,7 @@ const PAGE_SIZE = 72;
 
 const EMPTY_CATALOG: CatalogData = {
   title: "COLLECTOR ARCHIVE",
-  eyebrow: "✦ ARCHIVO DE COLECCIONES · NEXT.JS + SUPABASE",
+  eyebrow: "✦ ARCHIVO DE COLECCIONES",
   mode: "remote",
   storageKey: STORAGE_KEY,
   generatedAt: "",
@@ -273,7 +272,53 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const [galleryAdminSelection, setGalleryAdminSelection] = useState<GalleryAdminSelection | null>(null);
   const handleGalleryAdminMenu = useCallback((item: DollItem, x: number, y: number) => setGalleryAdminSelection({ item, x, y }), []);
   const closeGalleryAdminMenu = useCallback(() => setGalleryAdminSelection(null), []);
-  const [section, setSection] = useState<AppSection>("catalog");
+  const [route, setRoute] = useState<{
+    section: AppSection;
+    previous: { section: AppSection; scroll: number }[];
+    scroll: number;
+  }>({ section: "catalog", previous: [], scroll: 0 });
+  const { section } = route;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const setSection = useCallback((target: React.SetStateAction<AppSection>) => {
+    const scroll = window.scrollY;
+    setMenuOpen(false);
+    setRoute((current) => {
+      const next = typeof target === "function" ? target(current.section) : target;
+      if (next === current.section) return current;
+      return {
+        section: next,
+        previous: next === "catalog" ? [] : [
+          ...current.previous, { section: current.section, scroll },
+        ],
+        scroll: 0,
+      };
+    });
+  }, []);
+  const goBack = () => {
+    setRoute((current) => {
+      const previous = current.previous.filter(({ section: page }) =>
+        (page !== "storage" || userState.shop.enabled) && (page !== "admin" || isAdmin)
+      );
+      const last = previous.pop();
+      return { section: last?.section ?? "catalog", previous, scroll: last?.scroll ?? 0 };
+    });
+  };
+  useEffect(() => {
+    window.scrollTo({ top: route.scroll, behavior: "instant" });
+  }, [route]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const dialog = drawer.current!;
+    dialog.showModal();
+    const desktop = window.matchMedia("(min-width: 1080px)");
+    const close = () => setMenuOpen(false);
+    desktop.addEventListener("change", close);
+    return () => {
+      desktop.removeEventListener("change", close);
+      dialog.close();
+    };
+  }, [menuOpen]);
   const [shopSettingsOpen, setShopSettingsOpen] = useState(false);
   const [randomPickerOpen, setRandomPickerOpen] = useState(false);
   const [checkoutItems, setCheckoutItems] = useState<ShopPurchaseItem[] | null>(
@@ -360,7 +405,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         setCatalog({
           ...EMPTY_CATALOG,
           ...baseCatalog,
-          eyebrow: "✦ ARCHIVO DE COLECCIONES · NEXT.JS + SUPABASE",
+          eyebrow: "✦ ARCHIVO DE COLECCIONES",
         });
         setExtraStaticPacks(staticPacks);
         setImportedPacks(storedPacks);
@@ -531,7 +576,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           );
           userStateRef.current = fallbackState;
           setUserState(fallbackState);
-          showToast(`No se pudo cargar la nube (${res.error}); usando modo local`);
+          showToast(`No se pudo actualizar tu colección (${res.error})`);
           return;
         }
 
@@ -551,12 +596,12 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           if (pushed.ok) {
             userStateRef.current = localState;
             setUserState(localState);
-            showToast("Tu colección local se ha migrado a Supabase ☁️");
+            showToast("Tu colección se ha guardado");
           } else {
             userStateRef.current = res.data.collection;
             setUserState(res.data.collection);
             setSyncState("error");
-            showToast(`No se pudo migrar tu colección local: ${pushed.error}`);
+            showToast(`No se pudo guardar tu colección: ${pushed.error}`);
           }
         } else {
           userStateRef.current = res.data.collection;
@@ -576,7 +621,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       } catch (err) {
         hydratedUserIdRef.current = null;
         setSyncState("error");
-        showToast(`Error conectando con Supabase (${String(err)})`);
+        showToast(`Error de conexión (${String(err)})`);
       }
     },
     [applyPreferencesToView, showToast],
@@ -693,6 +738,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   }, [userState, storageKey, hydratedLocal, user, catalogLoading]);
 
   const anyOverlayOpen = Boolean(
+    menuOpen ||
     galleryAdminSelection ||
     activeDoll ||
       imageFinderState.open ||
@@ -712,6 +758,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   );
 
   const closeTopmostOverlay = useCallback((): boolean => {
+    if (menuOpen) { setMenuOpen(false); return true; }
     if (galleryAdminSelection) { setGalleryAdminSelection(null); return true; }
     if (imageFinderState.open) {
       setImageFinderState((prev) => ({ ...prev, open: false }));
@@ -777,6 +824,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     }
     return false;
   }, [
+    menuOpen,
     galleryAdminSelection,
     imageFinderState.open,
     checkoutItems,
@@ -1502,19 +1550,16 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       triggerLightHaptic(8);
       const prev = userStateRef.current;
       const nextOwned = { ...prev.owned };
-      const nextWish = { ...prev.wish };
       const nextDisplayStatus = { ...prev.displayStatus };
       if (nextOwned[id]) {
         delete nextOwned[id];
         delete nextDisplayStatus[id];
       } else {
         nextOwned[id] = true;
-        delete nextWish[id];
       }
       const next = {
         ...prev,
         owned: nextOwned,
-        wish: nextWish,
         displayStatus: nextDisplayStatus,
       };
       userStateRef.current = next;
@@ -1676,11 +1721,9 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         if (options?.markOwned || options?.setAsCover) {
           const prev = userStateRef.current;
           const nextOwned = { ...prev.owned };
-          const nextWish = { ...prev.wish };
           const nextCovers = { ...prev.customCovers };
           if (options.markOwned) {
             nextOwned[dollId] = true;
-            delete nextWish[dollId];
           }
           if (options.setAsCover && savedRecords[0]) {
             nextCovers[dollId] = savedRecords[0].id;
@@ -1688,7 +1731,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           const next = {
             ...prev,
             owned: nextOwned,
-            wish: nextWish,
             customCovers: nextCovers,
           };
           userStateRef.current = next;
@@ -1698,16 +1740,16 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       }
 
       if (failedCount > 0 && savedRecords.length === 0) {
-        showToast("No se pudieron subir las fotos a Supabase Storage");
+        showToast("No se pudieron subir las fotos");
       } else if (failedCount > 0) {
         showToast(
-          `${savedRecords.length} subidas · ${failedCount} fallaron al subir a Supabase`,
+          `${savedRecords.length} subidas · ${failedCount} fallaron al subir`,
         );
       } else {
         showToast(
           `${savedRecords.length} ${
             savedRecords.length === 1 ? "foto guardada" : "fotos guardadas"
-          }${user ? " en Supabase ☁️" : " ✓"}`,
+          } ✓`,
         );
       }
       return savedRecords.length;
@@ -1779,7 +1821,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           setSyncState("error");
           if (uploaded.length === 0) {
             void deleteCustomDollFromCloud(supabase, user.id, dollId);
-            showToast("No se pudieron subir las fotos a Supabase Storage");
+            showToast("No se pudieron subir las fotos");
             return null;
           }
         } else if (pendingSyncsRef.current === 0) {
@@ -2325,12 +2367,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       const filtered = prev.purchases.filter((p) => p.id !== record.id);
       const nextPurchases = sortPurchasesNewestFirst([record, ...filtered]);
       const nextOwned = { ...prev.owned };
-      const nextWish = { ...prev.wish };
       let markedDollId: string | null = null;
 
       if (options.markOwned && record.dollId) {
         nextOwned[record.dollId] = true;
-        delete nextWish[record.dollId];
         markedDollId = record.dollId;
       }
 
@@ -2338,7 +2378,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         ...prev,
         purchases: nextPurchases,
         owned: nextOwned,
-        wish: nextWish,
       };
       userStateRef.current = next;
       setUserState(next);
@@ -2764,7 +2803,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
               "Error guardando preferencias",
             );
             if (res.ok) {
-              showToast("Preferencias guardadas en Supabase ☁️");
+              showToast("Preferencias guardadas");
             }
             return;
           }
@@ -2783,10 +2822,10 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     if (!supabase) return;
     const res = await runCloudSync(
       () => pushFullStateToCloud(supabase, user.id, userStateRef.current),
-      "Error al sincronizar con Supabase",
+      "Error al sincronizar",
     );
     if (res.ok) {
-      showToast("Colección sincronizada con Supabase ☁️");
+      showToast("Colección sincronizada");
     }
   }, [user, runCloudSync, showToast]);
 
@@ -2872,7 +2911,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         if (user && supabase) {
           const pushRes = await runCloudSync(
             () => pushFullStateToCloud(supabase, user.id, parsed),
-            "Error importando colección a Supabase",
+            "Error al importar la colección",
           );
           if (!pushRes.ok) {
             e.target.value = "";
@@ -2913,8 +2952,8 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             }
             showToast(
               failedPhotos > 0
-                ? `Respaldo importado (${uploaded.length} fotos en Supabase, ${failedPhotos} fallaron)`
-                : `Respaldo importado en Supabase${uploaded.length ? ` con ${uploaded.length} fotos` : ""} ☁️`,
+                ? `Respaldo importado (${uploaded.length} fotos, ${failedPhotos} fallaron)`
+                : `Respaldo importado${uploaded.length ? ` con ${uploaded.length} fotos` : ""}`,
             );
           } else {
             await replaceAllUserPhotos(importedPhotos);
@@ -2927,7 +2966,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         } else {
           showToast(
             user
-              ? "Respaldo importado y guardado en Supabase ☁️"
+              ? "Respaldo importado y guardado"
               : "Respaldo importado correctamente ✓",
           );
         }
@@ -2973,7 +3012,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           saveLocalOverrides(next);
           return next;
         });
-        showToast("Cambios guardados localmente (Modo Admin) ✓");
+        showToast("Cambios guardados ✓");
         return true;
       }
 
@@ -2991,7 +3030,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         ...prev,
         [res.data.dollId]: res.data,
       }));
-      showToast("Cambios del catálogo guardados en Supabase ☁️");
+      showToast("Cambios del catálogo guardados");
       return true;
     },
     [supabaseConfigured, showToast],
@@ -3102,7 +3141,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         delete next[dollId];
         return next;
       });
-      showToast("Ficha restaurada en Supabase ✓");
+      showToast("Ficha restaurada ✓");
       return true;
     },
     [supabaseConfigured, showToast],
@@ -3169,7 +3208,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       const fresh = await loadCatalogOverridesAction();
       setOverrides(fresh);
       showToast(
-        `${entries.length} ${entries.length === 1 ? "ficha agrupada" : "fichas agrupadas"} en Supabase ☁️`,
+        `${entries.length} ${entries.length === 1 ? "ficha agrupada" : "fichas agrupadas"}`,
       );
       return true;
     },
@@ -3358,6 +3397,67 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
   const mobileDensity: "s" | "m" | "l" =
     cardMin <= 195 ? "s" : cardMin >= 290 ? "l" : "m";
 
+  const pages: Record<AppSection, string> = {
+    catalog: "Explorar", collection: "Mi colección", wishlist: "Wishlist",
+    purchases: "Compras", shop: userState.shop.enabled ? userState.shop.shopName : "Mi tienda",
+    storage: "Almacén", admin: "Administrar",
+  };
+  const navItem = (page: AppSection, Icon: typeof Compass, count?: React.ReactNode,
+    actions: [string, () => void][] = []) => (
+    <div className="archive-nav-group" key={page}>
+      <button type="button" aria-current={section === page ? "page" : undefined}
+        onClick={() => page === "admin" ? handleOpenAdminForDoll(null) : setSection(page)}>
+        <Icon size={17} /><span>{pages[page]}</span>{count != null && <small>{count}</small>}
+      </button>
+      {actions.length > 0 && (
+        <details key={section} open={section === page}>
+          <summary aria-label={`Acciones de ${pages[page]}`}><ChevronDown size={16} /></summary>
+          {actions.map(([label, run]) => (
+            <button type="button" key={label} onClick={() => { setMenuOpen(false); run(); }}>
+              {label}
+            </button>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+  const navigation = (
+    <nav className="archive-nav" aria-label="Secciones principales">
+      <div className="archive-nav-brand">
+        <img src="/icons/icon-192.png" width={34} height={34} alt="" />
+        Collector Archive
+        <button type="button" className="drawer-toggle" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)}><X size={18} /></button>
+      </div>
+      {navItem("catalog", Compass, items.length, [
+        ["Filtros", () => { setSection("catalog"); setFiltersSheetOpen(true); }],
+        ["Muñeca al azar", handleRandomPick],
+        ["Gestionar catálogos", () => openCollectionsModal("library")],
+      ])}
+      <h2>Mi espacio</h2>
+      {navItem("collection", CheckCircle2, globalOwnedCount, [
+        ["Mis objetivos", () => setGoalModalOpen(true)],
+        ["Añadir fotos", () => setUploadModalOpen(true)],
+        ["Buscar imágenes", () => handleOpenImageFinder(null)],
+      ])}
+      {navItem("wishlist", Heart, globalWishCount)}
+      {navItem("purchases", CalendarDays, currentMonthPurchasesSummary.count ? formatCurrency(currentMonthPurchasesSummary.total) : null, [
+        ["Registrar compra", () => setPurchaseModalState({ open: true })],
+      ])}
+      {navItem("shop", Store, userState.shop.enabled ? formatPoints(userState.shop.pointsBalance) : null, [
+        ["Configurar tienda", () => setShopSettingsOpen(true)],
+      ])}
+      {userState.shop.enabled && navItem("storage", Package, storedOwnedCount)}
+      <h2>Gestión</h2>
+      {isAdmin && navItem("admin", Shield)}
+      <button type="button" onClick={() => { setMenuOpen(false); setToolsSheetOpen(true); }}>
+        <User size={17} />Cuenta y ajustes
+      </button>
+      <button type="button" onClick={() => { setMenuOpen(false); setHelpModalOpen(true); }}>
+        <HelpCircle size={17} />Ayuda
+      </button>
+    </nav>
+  );
+
   return (
     <div
       className="app-shell"
@@ -3373,141 +3473,41 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onChange={handleImportFile}
       />
 
-      {/* COMPACT EDITORIAL TOPBAR */}
-      <header className="top-bar">
+      <aside className="archive-sidebar">{navigation}</aside>
+      <dialog ref={drawer} className="archive-drawer" aria-label="Menú principal"
+        onCancel={(event) => { event.preventDefault(); setMenuOpen(false); }}
+        onClick={(event) => { if (event.target === event.currentTarget) setMenuOpen(false); }}>
+        {menuOpen && navigation}
+      </dialog>
+      <header className="top-bar archive-header">
         <div className="top-bar-left">
-          <img className="archive-logo" src="/icons/icon-192.png" width={44} height={44} alt="" />
-          <h1 className="top-bar-title">
-            {filters.brand !== "all"
-              ? filters.brand
-              : activeCollections.length === 1
-                ? activeCollections[0].name
-                : "Collector Archive"}
-          </h1>
+          <button type="button" className="drawer-toggle" aria-label="Menú" aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}><Menu size={20} /></button>
+          {section !== "catalog" && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={goBack}>
+              <ArrowLeft size={16} /> Atrás
+            </button>
+          )}
+          <h1 className="top-bar-title">{pages[section]}</h1>
           <div className="top-bar-meta">
             <span className="top-bar-count">
               {catalogLoading ? "Cargando..." : `${items.length} piezas`}
             </span>
-            <span className={`sync-pill sync-${syncState}`}>
-              {syncState === "synced" ? (
-                <>
-                  <Cloud size={11} /> Sincronizado
-                </>
-              ) : syncState === "syncing" ? (
-                <>
-                  <Cloud size={11} /> Guardando...
-                </>
-              ) : syncState === "error" ? (
-                <>
-                  <CloudOff size={11} /> Error
-                </>
-              ) : (
-                <>
-                  <CloudOff size={11} /> Local
-                </>
-              )}
-            </span>
+            {syncState !== "local" && (
+              <span className={`sync-pill sync-${syncState}`} role="status">
+                {syncState === "synced" ? "Guardado" : syncState === "syncing" ? "Guardando…" : "Error al guardar"}
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="top-bar-actions">
-          <div className="mobile-top-actions">
-            <button
-              type="button"
-              className={`mob-top-pill ${statsAccordionOpen && section === "catalog" ? "active" : ""}`}
-              aria-label="Objetivo y resumen"
-              title="Objetivo y progreso"
-              onClick={() => {
-                triggerLightHaptic(6);
-                if (section === "catalog") {
-                  setStatsAccordionOpen((v) => !v);
-                } else {
-                  setGoalModalOpen(true);
-                }
-              }}
-            >
-              <Target size={14} />
-              <span>{goalProgress.percent}%</span>
-            </button>
-
-            <button
-              type="button"
-              className={`mob-top-icon-btn ${helpModalOpen ? "active" : ""}`}
-              aria-label="Cómo funciona la app"
-              title="Guía rápida"
-              onClick={() => {
-                triggerLightHaptic(6);
-                setHelpModalOpen(true);
-              }}
-            >
-              <HelpCircle size={16} />
-            </button>
-
-            {isAdmin && (
-              <button
-                type="button"
-                className="mob-top-icon-btn"
-                aria-label="Panel Admin"
-                title="Panel Admin"
-                onClick={() => handleOpenAdminForDoll(null)}
-              >
-                <Shield size={16} />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            className={`goal-pill-trigger desktop-only-action ${statsAccordionOpen ? "active" : ""}`}
-            aria-expanded={statsAccordionOpen}
-            title="Ver estadísticas y progreso del objetivo"
-            onClick={() => setStatsAccordionOpen((v) => !v)}
-          >
-            <Target size={13} />
-            <span>Objetivo · {goalProgress.percent}%</span>
-            <span className="goal-pill-bar" aria-hidden="true">
-              <span style={{ width: `${goalProgress.percent}%` }} />
-            </span>
-            {statsAccordionOpen ? (
-              <ChevronUp size={13} />
-            ) : (
-              <ChevronDown size={13} />
-            )}
+        {section === "catalog" && (
+          <button type="button" className="btn btn-ghost btn-sm" aria-expanded={statsAccordionOpen}
+            onClick={() => setStatsAccordionOpen((open) => !open)}>
+            <Target size={15} /> Objetivo · {goalProgress.percent}%
+            {statsAccordionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm desktop-only-action"
-            title="Guía rápida de cómo funciona la app"
-            onClick={() => setHelpModalOpen(true)}
-          >
-            <HelpCircle size={14} /> Ayuda
-          </button>
-
-          {isAdmin && (
-            <button
-              type="button"
-              className="btn btn-admin btn-sm desktop-only-action"
-              title="Administrar el catálogo y crear muñecas"
-              onClick={() => handleOpenAdminForDoll(null)}
-            >
-              <Shield size={14} /> Administrar
-              {Object.keys(overrides).length > 0
-                ? ` (${Object.keys(overrides).length})`
-                : ""}
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="btn btn-account btn-sm desktop-only-action"
-            aria-label="Abrir menú y ajustes"
-            onClick={() => setToolsSheetOpen(true)}
-          >
-            <SlidersHorizontal size={14} />
-            <span>{greetingName || "Menú"}</span>
-          </button>
-        </div>
+        )}
       </header>
 
       <PwaStatusBars
@@ -3518,84 +3518,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         onDismissBanner={pwa.dismissBanner}
       />
 
-      {/* SECTION SWITCHER */}
-      <nav className="app-mode-tabs" aria-label="Secciones principales">
-        <button
-          type="button"
-          className={`app-mode-tab ${section === "catalog" ? "active" : ""}`}
-          onClick={() => setSection("catalog")}
-        >
-          <Compass size={14} /> Explorar
-        </button>
-        <button
-          type="button"
-          className={`app-mode-tab ${section === "collection" ? "active" : ""}`}
-          onClick={() => setSection("collection")}
-        >
-          <CheckCircle2 size={14} /> Mi Colección{" "}
-          <span className="mode-tab-count">{globalOwnedCount}</span>
-        </button>
-        <button
-          type="button"
-          className={`app-mode-tab ${section === "wishlist" ? "active" : ""}`}
-          onClick={() => setSection("wishlist")}
-        >
-          <Heart size={14} /> Wishlist{" "}
-          <span className="mode-tab-count">{globalWishCount}</span>
-        </button>
-        <button
-          type="button"
-          className={`app-mode-tab ${section === "purchases" ? "active" : ""}`}
-          onClick={() => setSection("purchases")}
-        >
-          <CalendarDays size={14} /> Compras
-          {currentMonthPurchasesSummary.count > 0 && (
-            <span className="mode-tab-count">
-              {formatCurrency(currentMonthPurchasesSummary.total)}
-            </span>
-          )}
-        </button>
-        <button
-          type="button"
-          className={`app-mode-tab ${userState.shop.enabled ? "app-mode-shop" : ""} ${
-            section === "shop" ? "active" : ""
-          }`}
-          onClick={() => setSection("shop")}
-        >
-          <Store size={14} />{" "}
-          {userState.shop.enabled ? userState.shop.shopName : "Mi Tienda"}
-          {userState.shop.enabled && (
-            <span className="mode-tab-count">
-              {formatPoints(userState.shop.pointsBalance)}
-            </span>
-          )}
-          {userState.shop.enabled && dailyClaimInfo.canClaim && (
-            <span
-              className="mode-tab-dot"
-              title={`+${formatPoints(dailyClaimInfo.pointsAvailable)} disponibles hoy`}
-            />
-          )}
-        </button>
-        {userState.shop.enabled && (
-          <button
-            type="button"
-            className={`app-mode-tab ${section === "storage" ? "active" : ""}`}
-            onClick={() => setSection("storage")}
-          >
-            <Package size={14} /> Almacén{" "}
-            <span className="mode-tab-count">{storedOwnedCount}</span>
-          </button>
-        )}
-        {isAdmin && (
-          <button type="button" className={`app-mode-tab ${section === "admin" ? "active" : ""}`}
-            aria-current={section === "admin" ? "page" : undefined}
-            onClick={() => handleOpenAdminForDoll(null)}>
-            <Shield size={14} /> Administrar
-          </button>
-        )}
-      </nav>
-
-      {/* COLLAPSIBLE STATS & GOAL ACCORDION (COLLAPSED BY DEFAULT) */}
       {section === "catalog" && statsAccordionOpen && (
         <section
           className="stats-accordion-panel"
@@ -3897,7 +3819,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             availableProviders={availableProviders}
             variantDisplayMode={preferences.variantDisplayMode}
             isLocalOnly={!supabaseConfigured}
-            onClose={() => setSection("catalog")}
+            onClose={goBack}
             onChangeVariantDisplayMode={handleChangeVariantDisplayMode}
             onOpenCollectionsModal={() => openCollectionsModal("library")}
             onSaveOverride={handleSaveOverride}
@@ -4407,7 +4329,6 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
           void pwa.promptInstall();
         }}
         onClose={() => setToolsSheetOpen(false)}
-        onSelectSection={setSection}
         onOpenHelp={() => setHelpModalOpen(true)}
         onOpenShopSettings={() => setShopSettingsOpen(true)}
         onOpenAuth={() => setAuthModalOpen(true)}
@@ -4561,146 +4482,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         </button>
       )}
 
-      {/* MOBILE BOTTOM NAVIGATION BAR */}
-      <nav className="mobile-bottom-nav" aria-label="Navegación rápida móvil">
-        <button
-          type="button"
-          className={`mob-nav-btn ${section === "catalog" && !toolsSheetOpen ? "active" : ""}`}
-          aria-current={section === "catalog" ? "page" : undefined}
-          onClick={() => {
-            triggerLightHaptic(6);
-            setSection("catalog");
-            setFiltersSheetOpen(false);
-            setToolsSheetOpen(false);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-        >
-          <span className="mob-nav-icon-wrap">
-            <Compass size={19} />
-          </span>
-          <span>Explorar</span>
-        </button>
 
-        <button
-          type="button"
-          className={`mob-nav-btn ${section === "collection" && !toolsSheetOpen ? "active" : ""}`}
-          aria-current={section === "collection" ? "page" : undefined}
-          onClick={() => {
-            triggerLightHaptic(6);
-            setSection("collection");
-            setFiltersSheetOpen(false);
-            setToolsSheetOpen(false);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-        >
-          <span className="mob-nav-icon-wrap">
-            <CheckCircle2 size={19} />
-            {globalOwnedCount > 0 && (
-              <span className="mob-nav-pct">{globalOwnedCount}</span>
-            )}
-          </span>
-          <span>Colección</span>
-        </button>
-
-        <button
-          type="button"
-          className={`mob-nav-btn ${section === "wishlist" && !toolsSheetOpen ? "active" : ""}`}
-          aria-current={section === "wishlist" ? "page" : undefined}
-          onClick={() => {
-            triggerLightHaptic(6);
-            setSection("wishlist");
-            setFiltersSheetOpen(false);
-            setToolsSheetOpen(false);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-        >
-          <span className="mob-nav-icon-wrap">
-            <Heart size={19} />
-            {globalWishCount > 0 && (
-              <span className="mob-nav-dot">{globalWishCount}</span>
-            )}
-          </span>
-          <span>Wishlist</span>
-        </button>
-
-        {userState.shop.enabled ? (
-          <button
-            type="button"
-            className={`mob-nav-btn ${
-              (section === "shop" || section === "storage") && !toolsSheetOpen
-                ? "active"
-                : ""
-            }`}
-            aria-current={
-              section === "shop" || section === "storage" ? "page" : undefined
-            }
-            onClick={() => {
-              triggerLightHaptic(6);
-              setSection("shop");
-              setFiltersSheetOpen(false);
-              setToolsSheetOpen(false);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          >
-            <span className="mob-nav-icon-wrap">
-              <Store size={19} />
-              {dailyClaimInfo.canClaim && <span className="mob-nav-dot">!</span>}
-            </span>
-            <span>Tienda</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`mob-nav-btn ${section === "purchases" && !toolsSheetOpen ? "active" : ""}`}
-            aria-current={section === "purchases" ? "page" : undefined}
-            onClick={() => {
-              triggerLightHaptic(6);
-              setSection("purchases");
-              setFiltersSheetOpen(false);
-              setToolsSheetOpen(false);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          >
-            <span className="mob-nav-icon-wrap">
-              <CalendarDays size={19} />
-              {currentMonthPurchasesSummary.count > 0 && (
-                <span className="mob-nav-pct">
-                  {currentMonthPurchasesSummary.count}
-                </span>
-              )}
-            </span>
-            <span>Compras</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          className={`mob-nav-btn ${
-            toolsSheetOpen ||
-            helpModalOpen ||
-            authModalOpen ||
-            prefsModalOpen ||
-            shopSettingsOpen ||
-            purchaseModalState.open
-              ? "active"
-              : ""
-          }`}
-          onClick={() => {
-            triggerLightHaptic(6);
-            setToolsSheetOpen(true);
-          }}
-        >
-          <span className="mob-nav-icon-wrap">
-            {user ? <User size={19} /> : <Menu size={19} />}
-            {pwa.canShowInstallUi && !pwa.bannerDismissed && (
-              <span className="mob-nav-dot" title="App instalable">
-                ↓
-              </span>
-            )}
-          </span>
-          <span>Menú</span>
-        </button>
-      </nav>
     </div>
   );
 };

@@ -7,9 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Cloud,
-  CloudOff,
-  CloudUpload,
+  Save,
   CreditCard,
   Download,
   FolderPlus,
@@ -253,33 +251,19 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
                 <strong>
                   {user
                     ? greetingName || user.email.split("@")[0]
-                    : "Modo invitado (local)"}
+                    : "Invitado"}
                 </strong>
                 <div className="kbd-hint">
                   {user
                     ? user.email
-                    : "Inicia sesión para guardar en Supabase"}
+                    : "Inicia sesión para guardar"}
                 </div>
               </div>
-              <span className={`sync-pill sync-${syncState}`}>
-                {syncState === "synced" ? (
-                  <>
-                    <Cloud size={12} /> Sincronizado
-                  </>
-                ) : syncState === "syncing" ? (
-                  <>
-                    <Cloud size={12} /> Guardando...
-                  </>
-                ) : syncState === "error" ? (
-                  <>
-                    <CloudOff size={12} /> Error
-                  </>
-                ) : (
-                  <>
-                    <CloudOff size={12} /> Local
-                  </>
-                )}
+              {syncState !== "local" && (
+              <span className={`sync-pill sync-${syncState}`} role="status">
+                {syncState === "synced" ? "Guardado" : syncState === "syncing" ? "Guardando…" : "Error al guardar"}
               </span>
+            )}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {user ? (
@@ -290,7 +274,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
                     className="mini-btn"
                     onClick={() => void onForceSyncToCloud()}
                   >
-                    <CloudUpload size={12} /> Forzar subida
+                    <Save size={12} /> Guardar ahora
                   </button>
                   <button
                     type="button"

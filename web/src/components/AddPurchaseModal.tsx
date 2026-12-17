@@ -1307,7 +1307,7 @@ export const AddPurchaseModal: React.FC<AddPurchaseModalProps> = ({
                     </strong>
                     <span>
                       {wish[selectedDoll.id]
-                        ? "Se añadirá a tu colección y saldrá automáticamente de tu Wishlist."
+                        ? "Se añadirá a tu colección y seguirá en tu Wishlist."
                         : "Añade esta muñeca a tu colección automáticamente."}
                     </span>
                   </div>

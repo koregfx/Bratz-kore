@@ -149,7 +149,7 @@ export const OnboardingBanner: React.FC<OnboardingBannerProps> = ({
             className="mini-btn"
             onClick={onOpenAuth}
           >
-            <LogIn size={13} /> Crear cuenta gratis (nube)
+            <LogIn size={13} /> Crear cuenta gratis
           </button>
         )}
       </div>

@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  CloudUpload,
   LogOut,
   Palette,
   Save,
@@ -88,8 +87,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               <h2>Perfil y Preferencias</h2>
               <p>
                 {user
-                  ? `Conectado como ${user.email} · Guardado en Supabase`
-                  : "Modo local (inicia sesión para sincronizar entre dispositivos)"}
+                  ? `Conectado como ${user.email}`
+                  : "Invitado"}
               </p>
             </div>
           </div>
@@ -281,10 +280,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    title="Sube tu estado actual a Supabase"
+                    title="Guarda tu colección ahora"
                     onClick={() => void onSyncLocalToCloud()}
                   >
-                    <CloudUpload size={14} /> Forzar subida a la nube
+                    <Save size={14} /> Guardar ahora
                   </button>
                   <button
                     type="button"
@@ -306,7 +305,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     onOpenAuth();
                   }}
                 >
-                  Iniciar sesión para guardar en la nube
+                  Iniciar sesión
                 </button>
               )}
             </div>

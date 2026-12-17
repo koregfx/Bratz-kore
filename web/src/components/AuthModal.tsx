@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Cloud, Lock, Mail, Sparkles, User, X } from "lucide-react";
+import { Lock, Mail, Sparkles, User, X } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 interface AuthModalProps {
@@ -44,7 +44,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       setErrorMsg(
-        "Faltan las variables NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY en .env.local.",
+        "El acceso a cuentas no está disponible.",
       );
       return;
     }
@@ -60,7 +60,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           setErrorMsg(error.message);
           return;
         }
-        onAuthSuccess("Sesión iniciada · Sincronizando tu colección ☁️");
+        onAuthSuccess("Sesión iniciada · Sincronizando tu colección");
         onClose();
       } else {
         const { data, error } = await supabase.auth.signUp({
@@ -78,7 +78,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           return;
         }
         if (data.session) {
-          onAuthSuccess("¡Cuenta creada! Tu colección ya se guarda en la nube ✦");
+          onAuthSuccess("¡Cuenta creada! ✦");
           onClose();
         } else {
           setInfoMsg(
@@ -125,13 +125,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="goal-modal-header">
           <div className="goal-modal-title-wrap">
             <span className="goal-icon-badge">
-              <Cloud size={19} />
+              <User size={19} />
             </span>
             <div>
               <h2>{mode === "login" ? "Iniciar sesión" : "Crear cuenta gratis"}</h2>
               <p>
-                Guarda tu colección, objetivos, notas, fotos y preferencias en
-                la nube con Supabase
+                Guarda tu colección, objetivos, notas, fotos y preferencias.
               </p>
             </div>
           </div>
@@ -148,15 +147,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="account-modal-body">
           {!supabaseConfigured && (
             <div className="setup-callout">
-              <strong>Supabase aún no configurado en este entorno</strong>
-              <p>
-                Para entorno local ejecuta <code>npm run supabase:start</code> y{" "}
-                <code>npm run supabase:env</code> dentro de <code>web/</code>, o
-                copia <code>web/.env.example</code> a <code>web/.env.local</code>{" "}
-                con tu proyecto en la nube y aplica{" "}
-                <code>web/supabase/schema.sql</code>. Mientras tanto puedes
-                usar la app en modo local.
-              </p>
+              <strong>El acceso a cuentas no está disponible.</strong>
+              <p>Puedes seguir usando la aplicación como invitado.</p>
             </div>
           )}
 
