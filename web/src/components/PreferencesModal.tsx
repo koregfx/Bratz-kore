@@ -63,7 +63,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onSave(draft);
+    await onSave({ ...draft, displayName: draft.displayName.trim() });
     onPreviewTheme?.(null);
     onClose();
   };
@@ -113,6 +113,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             </label>
             <input
               id="prefDisplayName"
+              maxLength={60}
+              autoComplete="nickname"
               type="text"
               className="goal-name-input"
               style={{ fontSize: "0.94rem" }}

@@ -27,7 +27,6 @@ export async function checkIsAdminForUser(
       await serviceClient.from("profiles").upsert(
         {
           id: userId,
-          display_name: email ? email.split("@")[0] : "Admin",
           is_admin: true,
         },
         { onConflict: "id" },

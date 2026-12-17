@@ -27,7 +27,7 @@ import type {
   OwnShopState,
   ShopPurchaseItem,
 } from "@/types";
-import { norm } from "@/utils/catalog";
+import { compareReleaseYear, norm } from "@/utils/catalog";
 import {
   buildWeightedStoredPool,
   compareByStorageWait,
@@ -71,6 +71,7 @@ type ShopSort =
   | "price-desc"
   | "title-asc"
   | "fav"
+  | "year-asc"
   | "year-desc"
   | "longest-stored";
 type HistoryFilter = "all" | "purchase" | "return" | "points";
@@ -100,7 +101,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("all");
   const [onlyAffordable, setOnlyAffordable] = useState(false);
-  const [sort, setSort] = useState<ShopSort>("price-asc");
+  const [sort, setSort] = useState<ShopSort>("year-asc");
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [nowTick, setNowTick] = useState(() => Date.now());
 
@@ -203,6 +204,8 @@ export const ShopView: React.FC<ShopViewProps> = ({
             Number(Boolean(fav[b.id])) - Number(Boolean(fav[a.id])) ||
             priceA - priceB
           );
+        case "year-asc":
+          return compareReleaseYear(a, b);
         case "year-desc":
           return (b.year || 0) - (a.year || 0) || priceA - priceB;
         case "longest-stored":
@@ -504,6 +507,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 <option value="longest-stored">Más tiempo sin salir</option>
                 <option value="title-asc">Título: A → Z</option>
                 <option value="fav">Favoritas primero</option>
+                <option value="year-asc">Año: más antiguas primero</option>
                 <option value="year-desc">Año: recientes</option>
               </select>
               {storedItems.length > 0 && (

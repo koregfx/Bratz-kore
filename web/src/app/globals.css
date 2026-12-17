@@ -13207,3 +13207,23 @@ select.ctrl,
 
 .google-login:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .google-login:disabled { opacity: .7; cursor: wait; }
+
+.account-rename {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  font-size: .88rem;
+}
+
+.account-rename :is(label, input, small) { width: 100%; }
+.account-rename small { color: var(--danger); }
+.tools-account-top { overflow-wrap: anywhere; }
+.btn-account span {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

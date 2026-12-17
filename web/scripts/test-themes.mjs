@@ -157,3 +157,13 @@ test("sanitizePreferences preserves all new light & dark themes and legacy alias
     "crimson",
   );
 });
+
+test("release order defaults to oldest first and preserves saved sorting", () => {
+  assert.equal(catalogMod.sanitizePreferences({}).defaultSort, "year-asc");
+  assert.equal(catalogMod.sanitizePreferences({ defaultSort: "title-asc" }).defaultSort, "title-asc");
+  const dolls = [
+    { title: "B" }, { title: "Y", year: 2012 }, { title: "Z", year: 2001 },
+    { title: "A", year: null }, { title: "C", year: 2012 },
+  ];
+  assert.deepEqual(dolls.sort(catalogMod.compareReleaseYear).map((d) => d.title), ["Z", "C", "Y", "A", "B"]);
+});

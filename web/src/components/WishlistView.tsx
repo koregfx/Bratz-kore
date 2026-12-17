@@ -23,7 +23,7 @@ import type {
   WishlistItemMeta,
   WishlistPriority,
 } from "@/types";
-import { norm } from "@/utils/catalog";
+import { compareReleaseYear, norm } from "@/utils/catalog";
 import {
   formatCurrency,
   getWishlistPriorityMeta,
@@ -53,6 +53,7 @@ type WishlistSort =
   | "price-asc"
   | "price-desc"
   | "title-asc"
+  | "year-asc"
   | "year-desc";
 
 const PRIORITY_OPTIONS: { id: WishlistPriority; label: string }[] = [
@@ -82,7 +83,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
   );
   const [brand, setBrand] = useState("all");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<WishlistSort>("priority");
+  const [sort, setSort] = useState<WishlistSort>("year-asc");
   const [editingDollId, setEditingDollId] = useState<string | null>(null);
 
   const wishItems = useMemo(
@@ -175,6 +176,8 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
           );
         case "title-asc":
           return a.title.localeCompare(b.title, "es");
+        case "year-asc":
+          return compareReleaseYear(a, b);
         case "year-desc":
           return (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title, "es");
         default:
@@ -377,6 +380,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
               <option value="price-asc">Precio objetivo: menor a mayor</option>
               <option value="price-desc">Precio objetivo: mayor a menor</option>
               <option value="title-asc">Título: A → Z</option>
+              <option value="year-asc">Año: más antiguas primero</option>
               <option value="year-desc">Año: recientes</option>
             </select>
 

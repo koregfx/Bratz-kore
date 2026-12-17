@@ -17,6 +17,7 @@ import {
   LogIn,
   LogOut,
   Package,
+  Pencil,
   Search,
   Settings,
   Shield,
@@ -42,10 +43,57 @@ import { formatCurrency } from "@/utils/purchases";
 import { formatPoints } from "@/utils/shop";
 import { ThemeSelector } from "@/components/ThemeSelector";
 
+function RenameAccount({ name, save }: {
+  name: string;
+  save: (name: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (draft === null) {
+    return (
+      <button type="button" className="mini-btn" onClick={() => {
+        setDraft(name);
+        setFailed(false);
+      }}>
+        <Pencil size={12} /> Cambiar nombre
+      </button>
+    );
+  }
+
+  const clean = draft.trim();
+  return (
+    <form className="account-rename" onSubmit={async (event) => {
+      event.preventDefault();
+      if (!clean || busy) return;
+      setBusy(true);
+      setFailed(false);
+      try {
+        if (await save(clean)) setDraft(null);
+        else setFailed(true);
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      <label htmlFor="account-name">Nombre visible</label>
+      <input id="account-name" className="ctrl" autoFocus autoComplete="nickname"
+        value={draft} maxLength={60} required disabled={busy}
+        onChange={(event) => setDraft(event.target.value)} />
+      {failed && <small role="alert">No se pudo guardar el nombre. Vuelve a intentarlo.</small>}
+      <button type="submit" className="btn btn-pink btn-sm" disabled={busy || !clean || clean === name}>
+        {busy ? "Guardando…" : "Guardar nombre"}
+      </button>
+      <button type="button" className="mini-btn" disabled={busy} onClick={() => setDraft(null)}>Cancelar</button>
+    </form>
+  );
+}
+
 interface ToolsSheetProps {
   open: boolean;
   user: AuthUserSummary | null;
   greetingName: string;
+  onRename: (name: string) => Promise<boolean>;
   syncState: "local" | "syncing" | "synced" | "error";
   isAdmin: boolean;
   overridesCount: number;
@@ -90,6 +138,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
   open,
   user,
   greetingName,
+  onRename,
   syncState,
   isAdmin,
   overridesCount,
@@ -235,6 +284,7 @@ export const ToolsSheet: React.FC<ToolsSheetProps> = ({
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {user ? (
                 <>
+                  <RenameAccount key={user.id} name={greetingName} save={onRename} />
                   <button
                     type="button"
                     className="mini-btn"

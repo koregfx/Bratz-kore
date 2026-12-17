@@ -59,6 +59,7 @@ import {
   computeGoalProgress,
   createDefaultGoals,
   DEFAULT_PREFERENCES,
+  compareReleaseYear,
   getBrandColor,
   getCharColor,
   getGoalTypeLabel,
@@ -248,7 +249,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     character: "all",
     line: "all",
     status: "all",
-    sort: "title-asc",
+    sort: "year-asc",
     view: "grid",
   });
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
@@ -346,7 +347,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
       ...prev,
       brand: prefs.favoriteBrand || "all",
       view: prefs.defaultView || "grid",
-      sort: prefs.defaultSort || "title-asc",
+      sort: prefs.defaultSort,
     }));
   }, []);
 
@@ -1394,10 +1395,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
             a.title.localeCompare(b.title, "es")
           );
         case "year-asc":
-          return (
-            (a.year || 9999) - (b.year || 9999) ||
-            a.title.localeCompare(b.title, "es")
-          );
+          return compareReleaseYear(a, b);
         case "photos-desc":
           return b.count - a.count || a.title.localeCompare(b.title, "es");
         case "character":
@@ -2732,6 +2730,24 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
     },
     [allCollections, filters.brand, showToast],
   );
+
+  const handleRename = async (displayName: string) => {
+    const supabase = getSupabaseBrowserClient();
+    if (!user || !supabase || !displayName || displayName.length > 60) return false;
+    const result = await runCloudSync(async () => {
+      const { error } = await supabase.from("profiles").upsert(
+        { id: user.id, display_name: displayName }, { onConflict: "id" },
+      );
+      return error ? { ok: false, error: error.message } : { ok: true, data: undefined };
+    }, "Error al guardar el nombre");
+    if (!result.ok || hydratedUserIdRef.current !== user.id) return false;
+    const next = { ...preferencesRef.current, displayName };
+    preferencesRef.current = next;
+    setPreferences(next);
+    saveLocalPreferences(next);
+    showToast("Nombre actualizado");
+    return true;
+  };
 
   const handleSavePreferences = useCallback(
     async (nextPrefs: UserPreferences) => {
@@ -4367,6 +4383,7 @@ export const ArchiveApp: React.FC<ArchiveAppProps> = ({
         open={toolsSheetOpen}
         user={user}
         greetingName={greetingName}
+        onRename={handleRename}
         syncState={syncState}
         isAdmin={isAdmin}
         overridesCount={Object.keys(overrides).length}

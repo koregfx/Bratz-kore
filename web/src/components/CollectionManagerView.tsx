@@ -19,7 +19,7 @@ import type {
   DollRotationStats,
   OwnShopState,
 } from "@/types";
-import { norm } from "@/utils/catalog";
+import { compareReleaseYear, norm } from "@/utils/catalog";
 import {
   compareByStorageWait,
   computeStorageWaitInfo,
@@ -53,6 +53,7 @@ type ManagerTab = "owned" | "fav" | "displayed" | "stored";
 type ManagerSort =
   | "title-asc"
   | "title-desc"
+  | "year-asc"
   | "year-desc"
   | "character"
   | "longest-stored";
@@ -80,7 +81,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
   const [tab, setTab] = useState<ManagerTab>("owned");
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("all");
-  const [sort, setSort] = useState<ManagerSort>("title-asc");
+  const [sort, setSort] = useState<ManagerSort>("year-asc");
 
   const effectiveTab: ManagerTab =
     !shop.enabled && (tab === "displayed" || tab === "stored") ? "owned" : tab;
@@ -147,6 +148,8 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
       switch (sort) {
         case "title-desc":
           return b.title.localeCompare(a.title, "es");
+        case "year-asc":
+          return compareReleaseYear(a, b);
         case "year-desc":
           return (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title, "es");
         case "character":
@@ -310,6 +313,7 @@ export const CollectionManagerView: React.FC<CollectionManagerViewProps> = ({
           >
             <option value="title-asc">Título: A → Z</option>
             <option value="title-desc">Título: Z → A</option>
+            <option value="year-asc">Año: más antiguas primero</option>
             <option value="year-desc">Año: recientes</option>
             <option value="character">Por personaje</option>
             {shop.enabled && (

@@ -55,11 +55,15 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   favoriteBrand: "all",
   themeAccent: DEFAULT_THEME_ID,
   defaultView: "grid",
-  defaultSort: "title-asc",
+  defaultSort: "year-asc",
   cardSize: 235,
   defaultBackdrop: "white",
   variantDisplayMode: "grouped",
 };
+
+export function compareReleaseYear(a: DollItem, b: DollItem): number {
+  return (a.year || Infinity) - (b.year || Infinity) || a.title.localeCompare(b.title, "es");
+}
 
 export function getBrandColor(
   brand?: string,
@@ -478,7 +482,7 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
       : "grid",
     defaultSort: validSorts.includes(obj.defaultSort as SortMode)
       ? (obj.defaultSort as SortMode)
-      : "title-asc",
+      : DEFAULT_PREFERENCES.defaultSort,
     cardSize: validSizes.includes(Number(obj.cardSize))
       ? Number(obj.cardSize)
       : 235,
